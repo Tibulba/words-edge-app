@@ -1,0 +1,101 @@
+import React, { useEffect, useState } from 'react';
+import WordsEdge from './components/WordsEdge';
+import WordsEdgeLogo from './components/WordsEdgeLogo';
+import { ArcanaCard, ArcanaCollection } from './components/ArcanaCard';
+import { ARCANA, collection, history } from './game/arcana';
+import { todaysDaily, streak } from './daily';
+
+/*
+ * Words Edge, the app. One column, phone first. Four places: home, a run
+ * (free play or the daily), the collection, and about. No router: the
+ * screen is state, and the browser's back button steps home.
+ */
+const Btn = ({ children, primary = false, ...p }) => (
+    <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? '!border-accent' : 'text-textPrimary'} ${p.className || ''}`}>{children}</button>
+);
+const Back = ({ onClick }) => (
+    <button type="button" onClick={onClick} className="self-start font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">← Home</button>
+);
+
+export default function App() {
+    const [screen, setScreen] = useState('home'); // home | play | daily | collection | about
+    const [daily, setDaily] = useState(() => todaysDaily());
+    const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
+    useEffect(() => {
+        const onPop = () => setScreen('home');
+        window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
+    }, []);
+    const home = () => { setDaily(todaysDaily()); setScreen('home'); };
+
+    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><WordsEdge onExit={home} /></div>;
+    if (screen === 'daily') {
+        const d = daily;
+        return <div className="we-shell"><Back onClick={home} /><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} /></div>;
+    }
+    if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><Collection /></div>;
+    if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><About /></div>;
+
+    const h = history(); const have = Object.keys(collection()).length; const run = streak();
+    return (
+        <div className="we-shell justify-between">
+            <div className="pt-10 text-center">
+                <WordsEdgeLogo className="mx-auto h-auto w-[260px] max-w-full text-accent" />
+                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
+                <p className="mt-3 font-heading text-base text-textSecondary">One letter rule, one category, a clock that bleeds points. Say the word.</p>
+            </div>
+
+            <div className="my-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
+                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.best.toLocaleString('en-GB')}</div>Best</div>
+                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{run}</div>Day streak</div>
+                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{have}<span className="text-textSecondary">/{ARCANA.length}</span></div>Arcana</div>
+            </div>
+
+            <div className="flex flex-col gap-3">
+                {daily.played ? (
+                    <div className="border border-surfaceLight px-5 py-4 text-left">
+                        <div className="font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">Daily #{daily.number} · played</div>
+                        <div className="mt-1 font-heading text-lg">{daily.played.peak.toLocaleString('en-GB')} peak · {daily.played.cleared} cards. Back tomorrow.</div>
+                    </div>
+                ) : (
+                    <Btn primary onClick={() => go('daily')}>Daily #{daily.number} · {daily.label}</Btn>
+                )}
+                <Btn onClick={() => go('play')}>Free play</Btn>
+                <Btn onClick={() => go('collection')}>Your arcana</Btn>
+                <button type="button" onClick={() => go('about')} className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
+            </div>
+        </div>
+    );
+}
+
+function Collection() {
+    const owned = collection();
+    const first = ARCANA.find((c) => owned[c.id]) || null;
+    const [current, setCurrent] = useState(first);
+    return (
+        <div className="pt-6">
+            <h2 className="font-heading text-2xl font-bold tracking-tight">Your arcana</h2>
+            <p className="mt-1 font-heading text-base text-textSecondary">One card per run, by how it went. Rare ones need a particular kind of run.</p>
+            {current ? (
+                <div className="mt-6">
+                    <div key={current.id} className="glitch-in mx-auto w-[min(300px,80vw)]"><ArcanaCard card={current} /></div>
+                    <p className="mt-4 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{current.earn}{owned[current.id] > 1 ? ` · drawn ${owned[current.id]} times` : ''}</p>
+                </div>
+            ) : (
+                <p className="mt-10 text-center font-heading text-lg text-textSecondary">Nothing yet. Finish a run and draw your first card.</p>
+            )}
+            <ArcanaCollection owned={owned} current={current} onSelect={setCurrent} className="mt-8" />
+        </div>
+    );
+}
+
+function About() {
+    return (
+        <div className="pt-6 font-heading text-base leading-relaxed text-textPrimary">
+            <h2 className="text-2xl font-bold tracking-tight">About</h2>
+            <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you draw one card of the arcana for how it went.</p>
+            <p className="mt-4">It is free, with no ads and no account. Your collection lives on this device.</p>
+            <p className="mt-4">The dictionary is thin in places. When you know a word fits and the game disagrees, say so: <em>I don't care, I'm right</em> is a real button.</p>
+            <p className="mt-4 text-textSecondary">Made by Slayer.studio.</p>
+        </div>
+    );
+}

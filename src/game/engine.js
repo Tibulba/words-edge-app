@@ -1,0 +1,405 @@
+// Words Edge — game logic, ported from the standalone build.
+//
+// Framework-free and side-effect-free: no DOM, no network, no PeerJS. The
+// original called out to Gemini for words its dictionary didn't know; here the
+// dictionary is the whole authority and anything it misses falls to the
+// player's override. Everything below is a pure function over the data in
+// words.js, so React can own the state and this stays testable.
+
+import { rawData, rawEncyclopedia, enrichTagRules, commonWordsMap } from './words';
+import { wordnetCategories } from './wordnet';
+import { brandCategories } from './brands';
+
+// ── Index ───────────────────────────────────────────────────────────────────
+// megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
+// Built once, lazily, then cached — it's ~2k entries and never changes.
+
+let index = null;
+
+function clean(word) {
+    return word.replace(/[-. ']/g, '');
+}
+
+function blankEntry(word) {
+    return { word, clean: clean(word), categories: [], tags: [] };
+}
+
+function buildIndex() {
+    if (index) return index;
+
+    const megaDB = {};
+    for (const key in rawData) megaDB[key] = rawData[key].split(',');
+
+    // WordNet's hyponym trees, folded into the same category lists. This only
+    // widens what's accepted — cards are dealt from commonWordsMap, so the long
+    // tail here never becomes something you're asked to guess.
+    for (const key in wordnetCategories) {
+        const extra = wordnetCategories[key].split(',').filter(Boolean);
+        if (!megaDB[key]) megaDB[key] = [];
+        megaDB[key].push(...extra);
+    }
+
+    // Trademarks, which a lexical database has no reason to carry.
+    for (const key in brandCategories) {
+        const extra = brandCategories[key].split(',').filter(Boolean);
+        if (!megaDB[key]) megaDB[key] = [];
+        megaDB[key].push(...extra);
+    }
+
+    const Encyclopedia = {};
+
+    // Hand-authored rows: "word|Cat1,Cat2|tag1,tag2"
+    for (const row of rawEncyclopedia) {
+        const [word, cats, tags] = row.split('|');
+        Encyclopedia[word] = {
+            word,
+            clean: clean(word),
+            categories: cats ? cats.split(',') : [],
+            tags: tags ? tags.split(',') : [],
+        };
+    }
+
+    // Every word in a category list earns that category.
+    for (const cat in megaDB) {
+        for (const raw of megaDB[cat]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].categories.includes(cat)) {
+                Encyclopedia[w].categories.push(cat);
+            }
+        }
+    }
+
+    // Every word in a tag rule earns that tag.
+    for (const tag in enrichTagRules) {
+        for (const raw of enrichTagRules[tag]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].tags.includes(tag)) {
+                Encyclopedia[w].tags.push(tag);
+            }
+        }
+    }
+
+    index = { megaDB, Encyclopedia };
+    return index;
+}
+
+// ── Prompts and rules ───────────────────────────────────────────────────────
+
+export const PROMPTS = [
+    { label: 'An Animal', type: 'cat', val: 'Animals' },
+    { label: 'A Country', type: 'cat', val: 'Countries' },
+    { label: 'Food or Drink', type: 'cat', val: 'Food' },
+    { label: 'Fruit', type: 'cat', val: 'Fruit' },
+    { label: 'Vegetable', type: 'cat', val: 'Vegetables' },
+    { label: 'Jobs / Professions', type: 'cat', val: 'Jobs' },
+    { label: 'Clothing', type: 'cat', val: 'Clothing' },
+    { label: 'School Related', type: 'cat', val: 'School' },
+    { label: 'Office Related', type: 'cat', val: 'Office' },
+    { label: 'Sports', type: 'cat', val: 'Sports' },
+    { label: 'Something Red', type: 'tag', val: 'red' },
+    { label: 'Something Sticky', type: 'tag', val: 'sticky' },
+    { label: 'A Heavy Object', type: 'tag', val: 'heavy' },
+    { label: 'Smells Bad', type: 'tag', val: 'smelly' },
+    { label: 'Reason to be late', type: 'tag', val: 'late_excuse' },
+    { label: 'Kept in a Fridge', type: 'tag', val: 'fridge' },
+    { label: 'Something Cold', type: 'tag', val: 'cold' },
+    { label: 'Something Hot', type: 'tag', val: 'hot' },
+    { label: 'Loud Things', type: 'tag', val: 'loud' },
+    { label: 'Has Wheels', type: 'tag', val: 'wheels' },
+    { label: 'Sharp Object', type: 'tag', val: 'sharp' },
+    { label: 'A Liquid', type: 'tag', val: 'liquid' },
+    { label: 'Expensive', type: 'tag', val: 'expensive' },
+    { label: 'Something Green', type: 'tag', val: 'green' },
+    { label: 'Something Yellow', type: 'tag', val: 'yellow' },
+    { label: 'Something Sweet', type: 'tag', val: 'sweet' },
+    { label: 'Electronic / Tech', type: 'tag', val: 'tech' },
+    { label: 'Something Soft', type: 'tag', val: 'soft' },
+];
+
+export const LETTER_RULES = [
+    { id: 'start', type: 'pos_start', label: 'STARTS WITH', demand: 'start with', check: (w, c) => w.startsWith(c) },
+    { id: 'end', type: 'pos_end', label: 'ENDS WITH', demand: 'end with', check: (w, c) => w.endsWith(c) },
+    { id: 'in', type: 'has_char', label: 'CONTAINS', demand: 'contain', check: (w, c) => w.includes(c) },
+];
+
+export const EXTRA_CONSTRAINTS = [
+    { type: 'pos_end', header: 'SUFFIX', val: 'S', check: (w) => w.endsWith('s') },
+    { type: 'no_char', header: 'EXCLUDE', val: 'E', check: (w) => !w.includes('e') },
+    { type: 'no_char', header: 'EXCLUDE', val: 'A', check: (w) => !w.includes('a') },
+    { type: 'len_min', header: 'LENGTH', val: '> 5', check: (w) => clean(w).length > 5 },
+    { type: 'len_max', header: 'LENGTH', val: '< 7', check: (w) => clean(w).length < 7 },
+    { type: 'structure', header: 'FORMAT', val: '2 WORDS', check: (w) => w.includes(' ') },
+    { type: 'structure', header: 'FORMAT', val: 'DOUBLE', check: (w) => /(.)\1/.test(clean(w)) },
+    { type: 'vowels', header: 'VOWELS', val: '3+', check: (w) => (w.match(/[aeiou]/gi) || []).length >= 3 },
+];
+
+// ── Randomness ──────────────────────────────────────────────────────────────
+// Seeded so a run can be replayed; `makeRng()` with no seed is just random.
+
+export function makeRng(seed = Math.floor(Math.random() * 100000)) {
+    let state = seed;
+    return () => {
+        const x = Math.sin(state++) * 10000;
+        return x - Math.floor(x);
+    };
+}
+
+// ── Card generation ─────────────────────────────────────────────────────────
+
+function targetPool(prompt) {
+    const { megaDB, Encyclopedia } = buildIndex();
+    const pool = [];
+    if (prompt.type === 'cat') {
+        if (megaDB[prompt.val]) pool.push(...megaDB[prompt.val]);
+        for (const w in Encyclopedia) {
+            if (Encyclopedia[w].categories.includes(prompt.val) && !pool.includes(w)) pool.push(w);
+        }
+    } else {
+        for (const w in Encyclopedia) {
+            if (Encyclopedia[w].tags.includes(prompt.val)) pool.push(w);
+        }
+    }
+    return pool;
+}
+
+// A new rule may not duplicate an existing one, nor exclude a letter that
+// another rule requires.
+function compatible(candidate, active) {
+    const positional = ['pos_start', 'pos_end', 'has_char'];
+    for (const rule of active) {
+        if (candidate.type === rule.type) return false;
+        if (rule.type === 'no_char' && positional.includes(candidate.type) && rule.val === candidate.val) return false;
+        if (candidate.type === 'no_char' && positional.includes(rule.type) && candidate.val === rule.val) return false;
+    }
+    return true;
+}
+
+export function multiplierFor(constraintCount) {
+    return Math.pow(5, Math.max(0, constraintCount));
+}
+
+// The first few cards are a warm-up, so people get into the flow before the
+// game asks anything of them: a concrete, everyday category (no "reason to be
+// late" or "something expensive"), always STARTS WITH, and a letter with at
+// least two well-known answers, so the first thing that comes to mind is
+// usually right. No extra constraints, which the ramp below guarantees anyway.
+const WARMUP_CARDS = 5;
+const WARMUP_PROMPTS = ['Animals', 'Fruit', 'Countries', 'Food', 'Vegetables', 'Clothing', 'Sports', 'Jobs'];
+
+function drawWarmupCard(rng) {
+    const easy = PROMPTS.filter((p) => WARMUP_PROMPTS.includes(p.val));
+    const prompt = easy[Math.floor(rng() * easy.length)];
+
+    // Curated common answers that the dictionary also accepts, short and single-word.
+    const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
+    const curated = (commonWordsMap[prompt.val] || []).filter(
+        (w) => accepted.has(w) && !w.includes(' ') && w.length >= 3 && w.length <= 7,
+    );
+
+    // Group by first letter and keep only letters with room for a guess to land.
+    const byLetter = {};
+    for (const w of curated) (byLetter[w[0]] ||= []).push(w);
+    let letters = Object.keys(byLetter).filter((l) => byLetter[l].length >= 2);
+    if (!letters.length) letters = Object.keys(byLetter);
+    if (!letters.length) return drawStandardCard(rng, 0); // should not happen; data guard
+
+    const letter = letters[Math.floor(rng() * letters.length)];
+    const options = byLetter[letter];
+    const target = options[Math.floor(rng() * options.length)];
+
+    return {
+        prompt,
+        rule: LETTER_RULES[0],
+        letter: letter.toUpperCase(),
+        constraints: [],
+        target,
+        multiplier: multiplierFor(0),
+    };
+}
+
+// Cards are generated backwards from a target word we know exists, so every
+// card is guaranteed solvable. Constraints are only ever drawn from the set the
+// target already satisfies.
+export function drawCard(rng, cardsCleared = 0) {
+    if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng);
+    return drawStandardCard(rng, cardsCleared);
+}
+
+function drawStandardCard(rng, cardsCleared) {
+    const prompt = PROMPTS[Math.floor(rng() * PROMPTS.length)];
+
+    let pool = targetPool(prompt);
+    if (!pool.length) pool = ['apple'];
+
+    // Prefer short, common, single-word answers — they make better puzzles.
+    const curated = commonWordsMap[prompt.val];
+    const common = curated ? pool.filter((w) => curated.includes(w.toLowerCase().trim())) : [];
+    let candidates = (common.length ? common : pool).filter((w) => {
+        const len = clean(w).length;
+        return len >= 3 && len <= 9 && !w.includes(' ') && !w.includes('-');
+    });
+    if (!candidates.length) candidates = pool;
+
+    const target = (candidates[Math.floor(rng() * candidates.length)] || 'apple').toLowerCase().trim();
+
+    // Letter rule: STARTS WITH half the time, then ENDS WITH, then CONTAINS.
+    const roll = rng();
+    const rule = roll < 0.5 ? LETTER_RULES[0] : roll < 0.75 ? LETTER_RULES[1] : LETTER_RULES[2];
+
+    const letters = target.replace(/[^a-z]/g, '');
+    let letter;
+    if (rule.id === 'start') letter = target[0];
+    else if (rule.id === 'end') letter = target[target.length - 1];
+    else letter = letters[Math.floor(rng() * letters.length)];
+    letter = (letter || 'a').toUpperCase();
+
+    const active = [{ type: rule.type, val: letter }];
+    const constraints = [];
+    const solvable = EXTRA_CONSTRAINTS.filter((c) => c.check(target) && compatible(c, active));
+
+    // Difficulty ramps: a second rule from card 5, a third from card 10.
+    if (cardsCleared >= 5 && solvable.length) {
+        const picked = solvable.splice(Math.floor(rng() * solvable.length), 1)[0];
+        constraints.push(picked);
+        active.push(picked);
+    }
+    if (cardsCleared >= 10) {
+        const valid = solvable.filter((c) => compatible(c, active));
+        if (valid.length) constraints.push(valid[Math.floor(rng() * valid.length)]);
+    }
+
+    return {
+        prompt,
+        rule,
+        letter,
+        constraints,
+        target,
+        multiplier: multiplierFor(constraints.length),
+    };
+}
+
+// ── Answer checking ─────────────────────────────────────────────────────────
+
+// How far off a spelling may be before we stop believing it. Scaled to length
+// because edit distance means very different things at either end: at three
+// letters, one edit turns cat into bat, rat, cot and car, so short words must
+// match exactly or the game accepts anything. Longer words are where people
+// actually fumble ("expresso", "brocolli", "lucazade"), and there an edit or
+// two is almost always a typo rather than a different word.
+function typoBudget(len) {
+    if (len <= 4) return 0;
+    if (len <= 6) return 1;
+    if (len <= 10) return 2;
+    return 3;
+}
+
+// Levenshtein, bailing out as soon as the row's best possible score exceeds
+// the budget — most candidates are rejected in the first row or two.
+function within(a, b, budget) {
+    if (Math.abs(a.length - b.length) > budget) return false;
+    if (a === b) return true;
+
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    let curr = new Array(b.length + 1);
+
+    for (let i = 1; i <= a.length; i++) {
+        curr[0] = i;
+        let best = i;
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+            if (curr[j] < best) best = curr[j];
+        }
+        if (best > budget) return false;
+        [prev, curr] = [curr, prev];
+    }
+    return prev[b.length] <= budget;
+}
+
+function inDictionary(prompt, input) {
+    const { megaDB, Encyclopedia } = buildIndex();
+    const needle = clean(input.toLowerCase());
+    const budget = typoBudget(needle.length);
+
+    // Tolerate a stray plural in either direction.
+    const matches = (candidate) =>
+        candidate === needle ||
+        (needle.endsWith('s') && candidate === needle.slice(0, -1)) ||
+        candidate + 's' === needle;
+
+    // Gather this prompt's candidates once, so the exact pass and the fuzzy
+    // fallback walk the same set.
+    const candidates = [];
+
+    if (prompt.type === 'cat') {
+        for (const item of megaDB[prompt.val] || []) {
+            const c = clean(item);
+            if (matches(c)) return true;
+            candidates.push(c);
+        }
+    }
+
+    for (const key in Encyclopedia) {
+        const entry = Encyclopedia[key];
+        const belongs =
+            prompt.type === 'cat'
+                ? entry.categories.includes(prompt.val)
+                : entry.tags.includes(prompt.val);
+        if (!belongs) continue;
+        if (matches(entry.clean)) return true;
+        candidates.push(entry.clean);
+    }
+
+    // Nothing matched outright. Only now consider a misspelling, and only for
+    // words long enough that a near miss means a typo rather than a different
+    // answer.
+    if (budget === 0) return false;
+    return candidates.some((c) => within(needle, c, budget));
+}
+
+// Two separate verdicts, deliberately:
+//   `fits`   — is this word a member of the prompt's set? Fuzzy, and the thing
+//              the player may legitimately override when our dictionary is thin.
+//   `breaks` — does it violate a letter or constraint rule? Objective, checked
+//              against the typed word, and never overridable.
+export function checkWord(card, raw) {
+    const word = raw.trim().toLowerCase();
+    if (!word) return null;
+
+    if (!card.rule.check(word, card.letter.toLowerCase())) {
+        return { ok: false, overridable: false, message: `Must ${card.rule.demand} ${card.letter}` };
+    }
+    for (const c of card.constraints) {
+        if (!c.check(word)) {
+            return { ok: false, overridable: false, message: `${c.header}: ${c.val}` };
+        }
+    }
+    if (!inDictionary(card.prompt, word)) {
+        return { ok: false, overridable: true, message: `Not in our dictionary for "${card.prompt.label}"` };
+    }
+    return { ok: true, overridable: false, message: '' };
+}
+
+// Reveals the first half of the word, spaces and hyphens kept as landmarks.
+export function hintFor(word) {
+    const chars = word.split('');
+    const letterIdx = chars.map((c, i) => (c === ' ' || c === '-' ? -1 : i)).filter((i) => i >= 0);
+    const revealed = new Set(letterIdx.slice(0, Math.max(1, Math.round(letterIdx.length / 2))));
+    return chars
+        .map((c, i) => (c === ' ' || c === '-' ? c : revealed.has(i) ? c.toUpperCase() : '_'))
+        .join(' ');
+}
+
+// Exposed for the dictionary-coverage check in the console; harmless otherwise.
+export function stats() {
+    const { megaDB, Encyclopedia } = buildIndex();
+    return {
+        categories: Object.keys(megaDB).length,
+        words: Object.keys(Encyclopedia).length,
+        prompts: PROMPTS.length,
+    };
+}

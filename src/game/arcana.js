@@ -1,0 +1,106 @@
+/*
+ * The Words Edge arcana: one tarot card per finished run, chosen by how the
+ * run went. Rarer cards need a particular kind of run, so people replay to
+ * collect. Earned cards are kept in localStorage on that browser.
+ *
+ * A run can only end one way (skipping down to zero), so the number that
+ * matters is the peak score, not the final one. Every trigger below reads
+ * from the stats WordsEdge gathers as it goes.
+ *
+ * Illustrated cards carry `art` (and `crop`, where the social image's band
+ * should start lower than the default to catch the picture's focal point);
+ * the rest render as placeholders (the frame
+ * and type live, a glyph where the picture goes) until their art exists.
+ * Drop a file at public/assets/arcana/<id>.webp and set `art` here.
+ */
+
+export const ARCANA = [
+    // Numerals follow the art, which has them baked in (so they are not a
+    // clean sequence, and The Hierophant shares V with The Hyphenated Man).
+    // The Devil's Dictionary art carries the "three or more" line, so that
+    // trigger is the Dictionary's and the first override is the Advocate's.
+    { id: 'fools-cap', numeral: '0', name: "The Fool's Cap", reading: 'Every word you know was on a blank page once.', earn: 'Your first run', art: '/assets/arcana/fools-cap.webp' },
+    { id: 'wordsmith', numeral: 'I', name: 'The Wordsmith', reading: 'Faster than the thought behind it.', earn: 'A card cleared in under 3 seconds', art: '/assets/arcana/the-wordsmith.webp' },
+    { id: 'which', numeral: 'II', name: 'The Which', reading: 'Knew which. Every time.', earn: 'No hints all run', art: '/assets/arcana/the-which.webp' },
+    { id: 'wheel', numeral: 'III', name: 'The Wheel of Phrase', reading: 'Another way to say it. And another. And another.', earn: 'Reached the 25× multiplier', art: '/assets/arcana/the-wheel-of-phrase.webp' },
+    { id: 'strength', numeral: 'IV', name: 'Strength of Character', reading: 'The value kept bleeding. You kept writing.', earn: '15 or more cards cleared', art: '/assets/arcana/strength-of-character.webp' },
+    { id: 'hyphenated', numeral: 'V', name: 'The Hyphenated Man', reading: 'Struck through, moved on. The page held.', earn: '3 or more skips, still finished above 100', art: '/assets/arcana/the-hyphenated-man.webp' },
+    { id: 'towel', numeral: 'VI', name: 'The Towel', reading: 'One letter. The whole line.', earn: 'Out on a single 25× card', art: '/assets/arcana/the-towel.webp', crop: 0.18 },
+    { id: 'deadline', numeral: 'VII', name: 'Deadline', reading: 'The full stop. Start another sentence.', earn: 'Score hit exactly 0', art: '/assets/arcana/deadline.webp', crop: 0.27 },
+    { id: 'advocate', numeral: 'VIII', name: "The Devil's Advocate", reading: 'Every word means what you say it means.', earn: 'Your first "I\'m right"', glyph: 'D' },
+    { id: 'asterisk', numeral: 'XVII', name: 'The Asterisk', reading: 'Dog-ear this page.', earn: 'A new personal best', art: '/assets/arcana/the-asterisk.webp', crop: 0.2 },
+    { id: 'pun', numeral: 'X', name: 'The Pun', reading: 'The first letter gets the gold.', earn: 'A peak score over 1,000', glyph: 'P' },
+    { id: 'last-word', numeral: 'XI', name: 'The Last Word', reading: 'Nothing to add.', earn: 'A peak score over 5,000', glyph: '"' },
+    { id: 'hierophant', numeral: 'V', name: 'The Hierophant', reading: 'Three rules. One word. Ordained.', earn: 'Cleared a card carrying three letter rules at once', art: '/assets/arcana/the-hierophant.webp' },
+    { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you eventually.', earn: 'Solved at the last possible second', glyph: 'w' },
+    { id: 'dictionary', numeral: 'IX', name: "The Devil's Dictionary", reading: 'Not in the dictionary. Yet.', earn: '"I\'m right" used 3 or more times', art: '/assets/arcana/the-devils-dictionary.webp' },
+];
+
+export const byId = (id) => ARCANA.find((c) => c.id === id);
+
+const KEY_COLLECTION = 'we:arcana';
+const KEY_RUNS = 'we:runs';
+const KEY_BEST = 'we:best';
+const KEY_OVERRIDES = 'we:overrides';
+
+const read = (k, fallback) => {
+    try {
+        const v = localStorage.getItem(k);
+        return v == null ? fallback : JSON.parse(v);
+    } catch {
+        return fallback;
+    }
+};
+const write = (k, v) => {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ }
+};
+
+/* What this browser has earned: { id: timesEarned }. */
+export function collection() {
+    return read(KEY_COLLECTION, {});
+}
+
+/* Lifetime numbers the triggers need, read before the run is recorded. */
+export function history() {
+    return { runs: read(KEY_RUNS, 0), best: read(KEY_BEST, 0), overrides: read(KEY_OVERRIDES, 0) };
+}
+
+/*
+ * Stats for one run:
+ *   peak, cleared, hints, skips, overrides, fastestClear (seconds, after the
+ *   warm-up), solvedAtFloor, threeRuleClears, outOnMultiplier
+ * `before` is history() taken before this run counted.
+ */
+export function dealArcana(stats, before) {
+    const s = stats;
+    const rules = [
+        ['fools-cap', () => before.runs === 0],
+        ['last-word', () => s.peak >= 5000],
+        ['pun', () => s.peak >= 1000],
+        ['asterisk', () => before.best > 0 && s.peak > before.best],
+        ['strength', () => s.cleared >= 15],
+        ['hierophant', () => s.threeRuleClears >= 1],
+        ['wheel', () => s.cleared >= 10],
+        ['hanged-word', () => s.solvedAtFloor],
+        ['wordsmith', () => s.fastestClear != null && s.fastestClear < 3],
+        ['which', () => s.hints === 0 && s.cleared >= 5],
+        ['hyphenated', () => s.skips >= 3 && s.peak > 100 && s.cleared >= 3],
+        ['dictionary', () => s.overrides >= 3],
+        ['advocate', () => before.overrides === 0 && s.overrides >= 1],
+        ['towel', () => s.outOnMultiplier >= 25],
+    ];
+    const hit = rules.find(([, test]) => test());
+    return byId(hit ? hit[0] : 'deadline');
+}
+
+/* Record the run and the card it earned. Returns the updated collection. */
+export function recordRun(stats, card) {
+    const h = history();
+    write(KEY_RUNS, h.runs + 1);
+    write(KEY_BEST, Math.max(h.best, stats.peak));
+    write(KEY_OVERRIDES, h.overrides + stats.overrides);
+    const col = collection();
+    col[card.id] = (col[card.id] || 0) + 1;
+    write(KEY_COLLECTION, col);
+    return col;
+}
