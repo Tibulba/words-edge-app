@@ -17,9 +17,13 @@
 .arcana-frame::before { top: 6px; left: 8px; }
 .arcana-frame::after { bottom: 6px; right: 8px; }
 
-/* The Slayer button: a monolith with two cut corners */
-.monolithic-btn { position: relative; border: 1px solid #1A1A1A; color: #EAEAEA; background: #050505; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); transition: color 0.2s, border-color 0.2s, background 0.2s; }
-.monolithic-btn:hover, .monolithic-btn:active { background: #111111; }
+/* The Slayer button: a monolith with two cut corners. The frame is the button's own
+   background showing round an inset face, so the line follows the cut corners too (a CSS
+   border stops dead where the clip-path cuts). */
+.monolithic-btn { --cut: 10px; position: relative; isolation: isolate; border: 0; color: #EAEAEA; background: #1A1A1A; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); transition: color 0.2s, background 0.2s; }
+.monolithic-btn::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: #050505; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); transition: background 0.2s; }
+.monolithic-btn:hover::before, .monolithic-btn:active::before { background: #111111; }
+.monolithic-btn.is-primary { background: #D43C1D; }
 .monolithic-btn:disabled { opacity: 0.4; }
 
 /* Glitch entrance: hard frames, clip jitter, a red/grey split */

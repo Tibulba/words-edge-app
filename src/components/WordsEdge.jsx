@@ -247,7 +247,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <h2 className={`font-heading font-bold tracking-tight ${compact ? 'mt-6 text-3xl' : 'text-5xl'}`}>
                     <span className="outline-text">Type fast.</span> Think faster.
                 </h2>
-                <button onClick={start} className="monolithic-btn !border-accent hover:!border-accent mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+                <button onClick={start} className="monolithic-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                     Start
                 </button>
             </div>
@@ -283,7 +283,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     {daily ? <ShareDaily daily={daily} peak={peak} cleared={cleared} card={browsing || arcana} /> : (arcana && <ShareArcana card={browsing || arcana} />)}
                     {!daily && (
-                        <button onClick={start} className="monolithic-btn !border-accent hover:!border-accent px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+                        <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                             Again
                         </button>
                     )}

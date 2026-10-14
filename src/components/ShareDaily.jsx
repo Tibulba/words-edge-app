@@ -15,7 +15,7 @@ export function ShareDaily({ daily, peak, cleared, card }) {
         } catch { /* cancelled */ }
     };
     return (
-        <button type="button" onClick={share} className="monolithic-btn !border-accent hover:!border-accent px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+        <button type="button" onClick={share} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
             {done || 'Share the result'}
         </button>
     );

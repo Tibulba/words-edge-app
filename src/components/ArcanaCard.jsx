@@ -46,7 +46,7 @@ export function ShareArcana({ card, className = '' }) {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`monolithic-btn !border-accent hover:!border-accent px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] ${className}`}
+                className={`monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] ${className}`}
             >
                 Share the card
             </button>

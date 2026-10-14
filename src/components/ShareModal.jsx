@@ -185,7 +185,7 @@ export default function ShareModal({ open, onClose, url, text, title, preview })
                             aria-label="Link"
                             className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-3 py-3 font-data text-[11px] tracking-[0.08em] text-textPrimary"
                         />
-                        <button type="button" onClick={doCopy} className="hover-target monolithic-btn !border-accent hover:!border-accent px-5 font-data text-[12px] uppercase tracking-[0.1em] inline-flex items-center gap-2">
+                        <button type="button" onClick={doCopy} className="hover-target monolithic-btn is-primary px-5 font-data text-[12px] uppercase tracking-[0.1em] inline-flex items-center gap-2">
                             <LinkIcon className="w-4 h-4" strokeWidth={1.5} />
                             {copied ? 'Copied' : 'Copy'}
                         </button>

@@ -13,7 +13,7 @@ import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
  * screen is state, and the browser's back button steps home.
  */
 const Btn = ({ children, primary = false, ...p }) => (
-    <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? '!border-accent' : 'text-textPrimary'} ${p.className || ''}`}>{children}</button>
+    <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? 'is-primary' : ''} ${p.className || ''}`}>{children}</button>
 );
 const Back = ({ onClick }) => (
     <button type="button" onClick={onClick} className="we-back font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">← Home</button>
@@ -58,7 +58,7 @@ export default function App() {
             </div>
 
             <div className="mt-10 flex flex-col gap-3">
-                <Btn primary onClick={() => go('play')}>Play</Btn>
+                <Btn primary onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
                     <Btn onClick={() => go('collection')}>
                         <span className="inline-flex items-center justify-center gap-3">
@@ -84,6 +84,18 @@ export default function App() {
             </div>
             </div>
         </div>
+    );
+}
+
+/* Play, in pixels: a 5 x 7 arrow. */
+function PlayIcon() {
+    const rows = ['#....', '##...', '###..', '####.', '###..', '##...', '#....'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 5 7" width="12" height="17" shapeRendering="crispEdges" className="text-accent">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
     );
 }
 
