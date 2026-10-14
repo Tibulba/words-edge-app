@@ -6,7 +6,7 @@ import { ARCANA, collection, history } from './game/arcana';
 import { todaysDaily, streak } from './daily';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
-import { hasCloud, submitBest, nameOf } from './lib/supabase';
+import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
  * Words Edge, the app. One column, phone first. Four places: home, a run
@@ -23,6 +23,7 @@ const Back = ({ onClick }) => (
 export default function App() {
     const [screen, setScreen] = useState('home'); // home | play | daily | collection | board | account | about
     const user = useUser();
+    const [how, setHow] = useState(false); // the how-to-play, on the home screen
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const [daily, setDaily] = useState(() => todaysDaily());
@@ -44,50 +45,81 @@ export default function App() {
     if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Account user={user} /></div></div>;
 
     const h = history(); const have = Object.keys(collection()).length; const run = streak();
-    const [how, setHow] = useState(false);
+    const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         <div className="we-shell">
             <div className="we-body">
             <div className="text-center">
-                <WordsEdgeLogo className="mx-auto h-auto w-[260px] max-w-full text-accent" />
-                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight">
-                    <span className="outline-text">Type fast.</span> Think faster.
-                    {/* how to play, behind a small mark: there when wanted, not in the way */}
-                    <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight align-middle font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
-                </h1>
+                {/* the mark, centred on its own; the ? hangs off its right edge without moving it */}
+                <div className="relative mx-auto w-[320px] max-w-full">
+                    <WordsEdgeLogo className="h-auto w-full text-accent" />
+                    <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-9 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
+                </div>
+                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
                 {how && (
-                    <p id="how-to-play" className="mt-4 font-heading text-base leading-relaxed text-textSecondary">
+                    <p className="mt-4 font-heading text-base leading-relaxed text-textSecondary">
                         You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep. Skip if you are stuck; it costs a little. When your points run out, the game ends and you draw a card.
                     </p>
                 )}
             </div>
 
-            <div className="my-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
-                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.best.toLocaleString('en-GB')}</div>Best</div>
-                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{run}</div>Day streak</div>
-                <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{have}<span className="text-textSecondary">/{ARCANA.length}</span></div>Arcana</div>
-            </div>
-
-            <div className="flex flex-col gap-3">
-                {daily.played ? (
+            <div className="mt-10 flex flex-col gap-3">
+                <Btn primary onClick={() => go('play')}>Play</Btn>
+                {played && (daily.played ? (
                     <div className="border border-surfaceLight px-5 py-4 text-left">
                         <div className="font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">Daily #{daily.number} · played</div>
                         <div className="mt-1 font-heading text-lg">{daily.played.peak.toLocaleString('en-GB')} peak · {daily.played.cleared} cards. Back tomorrow.</div>
                     </div>
                 ) : (
-                    <Btn primary onClick={() => go('daily')}>Daily #{daily.number}</Btn>
-                )}
-                <Btn onClick={() => go('play')}>Play</Btn>
-                <Btn onClick={() => go('collection')}>Your arcana</Btn>
-                {hasCloud && <Btn onClick={() => go('board')}>Leaderboard</Btn>}
-                {hasCloud && (
-                    <button type="button" onClick={() => go('account')} className="mt-1 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                    <Btn onClick={() => go('daily')}>Daily #{daily.number}</Btn>
+                ))}
+                {played && <Btn onClick={() => go('collection')}>Your arcana</Btn>}
+            </div>
+
+            {/* earned by playing: the numbers, and the board */}
+            {played && (
+                <div className="mt-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
+                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.best.toLocaleString('en-GB')}</div>Best</div>
+                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{run}</div>Day streak</div>
+                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{have}<span className="text-textSecondary">/{ARCANA.length}</span></div>Arcana</div>
+                </div>
+            )}
+            {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} onSignIn={() => go('account')} />}
+
+            <div className="mt-8 flex flex-col items-center gap-3">
+                {played && hasCloud && (
+                    <button type="button" onClick={() => go('account')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                         {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}
                     </button>
                 )}
-                <button type="button" onClick={() => go('about')} className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
+                <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
             </div>
             </div>
+        </div>
+    );
+}
+
+/* The top of the all-time board, on the home screen once you have played: other people's scores, and yours among them. */
+function HomeBoard({ user, onMore, onSignIn }) {
+    const [rows, setRows] = useState(null);
+    useEffect(() => { topScores(5).then(setRows); }, [user]);
+    if (!rows || rows.length === 0) return null;
+    return (
+        <div className="mt-8">
+            <div className="mb-2 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                <span>All time</span>
+                <button type="button" onClick={onMore} className="hover:text-accent">See all →</button>
+            </div>
+            <ol className="divide-y divide-surfaceLight border-y border-surfaceLight">
+                {rows.map((r, i) => (
+                    <li key={`${r.handle}-${i}`} className="flex items-center gap-4 py-2">
+                        <span className="w-6 font-data text-[12px] tabular-nums text-textSecondary">{i + 1}</span>
+                        <span className="min-w-0 flex-1 truncate font-heading text-base">{r.handle}</span>
+                        <span className="font-heading text-base font-bold tabular-nums">{r.best.toLocaleString('en-GB')}</span>
+                    </li>
+                ))}
+            </ol>
+            {!user && <button type="button" onClick={onSignIn} className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in to put your score up →</button>}
         </div>
     );
 }
