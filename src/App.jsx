@@ -3,14 +3,13 @@ import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaCard, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history } from './game/arcana';
-import { todaysDaily, streak } from './daily';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
  * Words Edge, the app. One column, phone first. Four places: home, a run
- * (free play or the daily), the collection, and about. No router: the
+ * the collection, the board, and about. No router: the
  * screen is state, and the browser's back button steps home.
  */
 const Btn = ({ children, primary = false, ...p }) => (
@@ -21,30 +20,25 @@ const Back = ({ onClick }) => (
 );
 
 export default function App() {
-    const [screen, setScreen] = useState('home'); // home | play | daily | collection | board | account | about
+    const [screen, setScreen] = useState('home'); // home | play | collection | board | account | about
     const user = useUser();
     const [how, setHow] = useState(false); // the how-to-play, on the home screen
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
-    const [daily, setDaily] = useState(() => todaysDaily());
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
     useEffect(() => {
         const onPop = () => setScreen('home');
         window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
     }, []);
-    const home = () => { setDaily(todaysDaily()); setScreen('home'); };
+    const home = () => setScreen('home');
 
     if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
-    if (screen === 'daily') {
-        const d = daily;
-        return <div className="we-shell"><Back onClick={home} /><div className="we-body"><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} onRun={onRun} /></div></div>;
-    }
     if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Collection /></div></div>;
     if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><About /></div></div>;
     if (screen === 'board') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Leaderboard user={user} onSignIn={() => go('account')} /></div></div>;
     if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Account user={user} /></div></div>;
 
-    const h = history(); const have = Object.keys(collection()).length; const run = streak();
+    const h = history(); const have = Object.keys(collection()).length;
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         <div className="we-shell">
@@ -65,14 +59,6 @@ export default function App() {
 
             <div className="mt-10 flex flex-col gap-3">
                 <Btn primary onClick={() => go('play')}>Play</Btn>
-                {played && (daily.played ? (
-                    <div className="border border-surfaceLight px-5 py-4 text-left">
-                        <div className="font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">Daily #{daily.number} · played</div>
-                        <div className="mt-1 font-heading text-lg">{daily.played.peak.toLocaleString('en-GB')} peak · {daily.played.cleared} cards. Back tomorrow.</div>
-                    </div>
-                ) : (
-                    <Btn onClick={() => go('daily')}>Daily #{daily.number}</Btn>
-                ))}
                 {played && <Btn onClick={() => go('collection')}>Your arcana</Btn>}
             </div>
 
@@ -80,7 +66,7 @@ export default function App() {
             {played && (
                 <div className="mt-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
                     <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.best.toLocaleString('en-GB')}</div>Best</div>
-                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{run}</div>Day streak</div>
+                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.runs}</div>Runs</div>
                     <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{have}<span className="text-textSecondary">/{ARCANA.length}</span></div>Arcana</div>
                 </div>
             )}

@@ -36,7 +36,8 @@ function Rule({ label, value, accent = false }) {
 
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
-export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, daily = null, onRun = null }) {
+export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null }) {
+    const daily = null;
     const compact = false; const notice = null;
     const [phase, setPhase] = useState('ready'); // ready | playing | over
     const [score, setScore] = useState(START_SCORE);
