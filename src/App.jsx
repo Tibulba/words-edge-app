@@ -59,17 +59,19 @@ export default function App() {
 
             <div className="mt-10 flex flex-col gap-3">
                 <Btn primary onClick={() => go('play')}>Play</Btn>
-                {played && <Btn onClick={() => go('collection')}>Your arcana</Btn>}
+                {played && (
+                    <Btn onClick={() => go('collection')}>
+                        <span className="inline-flex items-center justify-center gap-3">
+                            <CardIcon />
+                            Your arcana
+                            <span className="text-textSecondary">{have}/{ARCANA.length}</span>
+                        </span>
+                    </Btn>
+                )}
             </div>
 
-            {/* earned by playing: the numbers, and the board */}
-            {played && (
-                <div className="mt-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
-                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.best.toLocaleString('en-GB')}</div>Best</div>
-                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{h.runs}</div>Runs</div>
-                    <div className="border border-surfaceLight py-3"><div className="font-heading text-xl font-bold text-textPrimary">{have}<span className="text-textSecondary">/{ARCANA.length}</span></div>Arcana</div>
-                </div>
-            )}
+            {/* earned by playing: the best, and the board */}
+            {played && <p className="mt-6 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Best {h.best.toLocaleString('en-GB')}</p>}
             {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} onSignIn={() => go('account')} />}
 
             <div className="mt-8 flex flex-col items-center gap-3">
@@ -82,6 +84,18 @@ export default function App() {
             </div>
             </div>
         </div>
+    );
+}
+
+/* A card, in pixels: a 7 x 9 grid, the frame and a mark in the middle. */
+function CardIcon() {
+    const rows = ['#######', '#.....#', '#..#..#', '#.###.#', '#..#..#', '#.....#', '#..#..#', '#.....#', '#######'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 7 9" width="14" height="18" shapeRendering="crispEdges" className="text-accent">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
     );
 }
 
