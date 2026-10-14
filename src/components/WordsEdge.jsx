@@ -3,7 +3,6 @@ import { drawCard, checkWord, hintFor, makeRng } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaCard, ShareArcana, ArcanaCollection } from './ArcanaCard';
-import { ShareDaily } from './ShareDaily';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -37,7 +36,6 @@ function Rule({ label, value, accent = false }) {
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
 export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null }) {
-    const daily = null;
     const compact = false; const notice = null;
     const [phase, setPhase] = useState('ready'); // ready | playing | over
     const [score, setScore] = useState(START_SCORE);
@@ -96,9 +94,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     const finish = useCallback(() => {
         setPhase('over');
-        const result = { peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 };
-        if (daily) daily.record?.(result);
-        onRun?.(result);
+        onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
         setCard(null);
         const stats = run.current;
         if (stats) {
@@ -256,7 +252,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const peak = run.current?.peak ?? score;
         screen = (
             <div className="text-center">
-                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{daily ? `Daily #${daily.number}` : 'Game over'}</p>
+                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">Game over</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
                 <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
@@ -281,12 +277,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 )}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {daily ? <ShareDaily daily={daily} peak={peak} cleared={cleared} card={browsing || arcana} /> : (arcana && <ShareArcana card={browsing || arcana} />)}
-                    {!daily && (
-                        <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
-                            Again
-                        </button>
-                    )}
+                    {arcana && <ShareArcana card={browsing || arcana} />}
+                    <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+                        Again
+                    </button>
                     {onExit && (
                         <button
                             onClick={onExit}
