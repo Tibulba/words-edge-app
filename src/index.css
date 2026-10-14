@@ -41,4 +41,8 @@
 }
 
 /* The app shell: a phone-first column, the safe areas respected */
-.we-shell { min-height: 100dvh; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
+/* The app shell: one column, the width of a phone, and whatever it holds sits in the vertical
+   middle of the screen, on a watch or a monitor alike; the way home stays pinned at the top */
+.we-shell { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
+.we-shell > .we-back { position: fixed; top: max(16px, env(safe-area-inset-top)); left: 20px; z-index: 5; }
+.we-shell > .we-body { width: 100%; }

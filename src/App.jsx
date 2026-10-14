@@ -17,7 +17,7 @@ const Btn = ({ children, primary = false, ...p }) => (
     <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? '!border-accent' : 'text-textPrimary'} ${p.className || ''}`}>{children}</button>
 );
 const Back = ({ onClick }) => (
-    <button type="button" onClick={onClick} className="self-start font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">← Home</button>
+    <button type="button" onClick={onClick} className="we-back font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">← Home</button>
 );
 
 export default function App() {
@@ -33,20 +33,21 @@ export default function App() {
     }, []);
     const home = () => { setDaily(todaysDaily()); setScreen('home'); };
 
-    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><WordsEdge onExit={home} onRun={onRun} /></div>;
+    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
     if (screen === 'daily') {
         const d = daily;
-        return <div className="we-shell"><Back onClick={home} /><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} onRun={onRun} /></div>;
+        return <div className="we-shell"><Back onClick={home} /><div className="we-body"><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} onRun={onRun} /></div></div>;
     }
-    if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><Collection /></div>;
-    if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><About /></div>;
-    if (screen === 'board') return <div className="we-shell"><Back onClick={home} /><Leaderboard user={user} onSignIn={() => go('account')} /></div>;
-    if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><Account user={user} /></div>;
+    if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Collection /></div></div>;
+    if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><About /></div></div>;
+    if (screen === 'board') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Leaderboard user={user} onSignIn={() => go('account')} /></div></div>;
+    if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Account user={user} /></div></div>;
 
     const h = history(); const have = Object.keys(collection()).length; const run = streak();
     return (
-        <div className="we-shell justify-between">
-            <div className="pt-10 text-center">
+        <div className="we-shell">
+            <div className="we-body">
+            <div className="text-center">
                 <WordsEdgeLogo className="mx-auto h-auto w-[260px] max-w-full text-accent" />
                 <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
                 <p className="mt-3 font-heading text-base text-textSecondary">One letter rule, one category, a clock that bleeds points. Say the word.</p>
@@ -77,6 +78,7 @@ export default function App() {
                 )}
                 <button type="button" onClick={() => go('about')} className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
             </div>
+            </div>
         </div>
     );
 }
@@ -86,7 +88,7 @@ function Collection() {
     const first = ARCANA.find((c) => owned[c.id]) || null;
     const [current, setCurrent] = useState(first);
     return (
-        <div className="pt-6">
+        <div className="pt-10">
             <h2 className="font-heading text-2xl font-bold tracking-tight">Your arcana</h2>
             <p className="mt-1 font-heading text-base text-textSecondary">One card per run, by how it went. Rare ones need a particular kind of run.</p>
             {current ? (

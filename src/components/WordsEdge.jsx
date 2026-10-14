@@ -401,7 +401,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }
 
     return (
-        <div className="flex flex-col justify-center min-h-[480px]">
+        <div className="flex flex-col justify-center">
             {screen}
         </div>
     );
