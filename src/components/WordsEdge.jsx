@@ -36,7 +36,7 @@ function Rule({ label, value, accent = false }) {
 
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
-export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, daily = null }) {
+export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, daily = null, onRun = null }) {
     const compact = false; const notice = null;
     const [phase, setPhase] = useState('ready'); // ready | playing | over
     const [score, setScore] = useState(START_SCORE);
@@ -64,8 +64,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const scoreRef = useRef(score);
     scoreRef.current = score;
 
+    const recent = useRef([]);
     const deal = useCallback((clearedCount) => {
-        const next = drawCard(rng.current, clearedCount);
+        const next = drawCard(rng.current, clearedCount, recent.current);
+        recent.current = [...recent.current.slice(-5), next];
         setCard(next);
         setValue(START_SCORE * next.multiplier);
         setEntry('');
@@ -77,7 +79,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }, []);
 
     const start = useCallback(() => {
-        rng.current = makeRng(seed ?? undefined);
+        rng.current = makeRng(seed ?? undefined); recent.current = [];
         setScore(START_SCORE);
         setCleared(0);
         setArcana(null);
@@ -93,7 +95,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     const finish = useCallback(() => {
         setPhase('over');
-        if (daily) daily.record?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
+        const result = { peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 };
+        if (daily) daily.record?.(result);
+        onRun?.(result);
         setCard(null);
         const stats = run.current;
         if (stats) {
@@ -251,7 +255,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const peak = run.current?.peak ?? score;
         screen = (
             <div className="text-center">
-                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{daily ? `Daily #${daily.number} · ${daily.label}` : 'Game over'}</p>
+                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{daily ? `Daily #${daily.number}` : 'Game over'}</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
                 <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared

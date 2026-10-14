@@ -9,6 +9,7 @@
 import { rawData, rawEncyclopedia, enrichTagRules, commonWordsMap } from './words';
 import { wordnetCategories } from './wordnet';
 import { brandCategories } from './brands';
+import { morePrompts, moreCommon, moreTags } from './more';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -71,6 +72,24 @@ function buildIndex() {
         }
     }
 
+    // The app's own curated lists widen the categories too (more.js).
+    for (const key in moreCommon) {
+        if (!megaDB[key]) megaDB[key] = [];
+        megaDB[key].push(...moreCommon[key]);
+        for (const raw of moreCommon[key]) {
+            const w = raw.trim().toLowerCase();
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].categories.includes(key)) Encyclopedia[w].categories.push(key);
+        }
+    }
+    for (const tag in moreTags) {
+        for (const raw of moreTags[tag]) {
+            const w = raw.trim().toLowerCase();
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
+        }
+    }
+
     // Every word in a tag rule earns that tag.
     for (const tag in enrichTagRules) {
         for (const raw of enrichTagRules[tag]) {
@@ -118,6 +137,7 @@ export const PROMPTS = [
     { label: 'Something Sweet', type: 'tag', val: 'sweet' },
     { label: 'Electronic / Tech', type: 'tag', val: 'tech' },
     { label: 'Something Soft', type: 'tag', val: 'soft' },
+    ...morePrompts,
 ];
 
 export const LETTER_RULES = [
@@ -190,9 +210,9 @@ export function multiplierFor(constraintCount) {
 const WARMUP_CARDS = 5;
 const WARMUP_PROMPTS = ['Animals', 'Fruit', 'Countries', 'Food', 'Vegetables', 'Clothing', 'Sports', 'Jobs'];
 
-function drawWarmupCard(rng) {
+function drawWarmupCard(rng, recent = []) {
     const easy = PROMPTS.filter((p) => WARMUP_PROMPTS.includes(p.val));
-    const prompt = easy[Math.floor(rng() * easy.length)];
+    const prompt = pickPrompt(rng, easy, recent);
 
     // Curated common answers that the dictionary also accepts, short and single-word.
     const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
@@ -224,19 +244,29 @@ function drawWarmupCard(rng) {
 // Cards are generated backwards from a target word we know exists, so every
 // card is guaranteed solvable. Constraints are only ever drawn from the set the
 // target already satisfies.
-export function drawCard(rng, cardsCleared = 0) {
-    if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng);
-    return drawStandardCard(rng, cardsCleared);
+// `recent` is the last few cards dealt: a prompt seen in them is not dealt
+// again, and a letter rule identical to the card before is redrawn, so the
+// same question never comes twice in a row.
+export function drawCard(rng, cardsCleared = 0, recent = []) {
+    if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng, recent);
+    return drawStandardCard(rng, cardsCleared, recent);
 }
 
-function drawStandardCard(rng, cardsCleared) {
-    const prompt = PROMPTS[Math.floor(rng() * PROMPTS.length)];
+function pickPrompt(rng, list, recent) {
+    const seen = new Set(recent.map((c) => c.prompt?.val));
+    const fresh = list.filter((p) => !seen.has(p.val));
+    const from = fresh.length ? fresh : list;
+    return from[Math.floor(rng() * from.length)];
+}
+
+function drawStandardCard(rng, cardsCleared, recent = []) {
+    const prompt = pickPrompt(rng, PROMPTS, recent);
 
     let pool = targetPool(prompt);
     if (!pool.length) pool = ['apple'];
 
     // Prefer short, common, single-word answers — they make better puzzles.
-    const curated = commonWordsMap[prompt.val];
+    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val];
     const common = curated ? pool.filter((w) => curated.includes(w.toLowerCase().trim())) : [];
     let candidates = (common.length ? common : pool).filter((w) => {
         const len = clean(w).length;
@@ -256,6 +286,12 @@ function drawStandardCard(rng, cardsCleared) {
     else if (rule.id === 'end') letter = target[target.length - 1];
     else letter = letters[Math.floor(rng() * letters.length)];
     letter = (letter || 'a').toUpperCase();
+    // the same rule and letter as the card before: deal again (once)
+    const last = recent[recent.length - 1];
+    if (last && last.rule?.id === rule.id && last.letter === letter && !recent.__redrawn) {
+        const again = [...recent]; again.__redrawn = true;
+        return drawStandardCard(rng, cardsCleared, again);
+    }
 
     const active = [{ type: rule.type, val: letter }];
     const constraints = [];

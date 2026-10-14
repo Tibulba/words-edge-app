@@ -1,0 +1,39 @@
+/* The share sheet and the cut-corner controls, as on slayer.studio */
+.cut-btn {
+    --cut: 9px;
+    position: relative;
+    isolation: isolate;
+    border: 0;
+    background: #2a2a2a;
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    transition: background 0.2s ease, color 0.2s ease;
+}
+.cut-btn::before {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    background: #050505;
+    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.slot-note-box {
+    --cut: 11px;
+    padding: 1px;
+    background: #D43C1D;
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+    animation: slot-note-in 0.18s ease-out both;
+}
+.slot-note-box-inner {
+    --cut: 10px;
+    background: rgba(5, 5, 5, 0.94);
+    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+@keyframes slot-note-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+.share-card {
+    -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 92%);
+    mask-image: linear-gradient(to bottom, #000 45%, transparent 92%);
+}
+.hover-target { }

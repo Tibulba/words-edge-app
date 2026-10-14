@@ -4,6 +4,9 @@ import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaCard, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history } from './game/arcana';
 import { todaysDaily, streak } from './daily';
+import Account, { useUser } from './screens/Account';
+import Leaderboard from './screens/Leaderboard';
+import { hasCloud, submitBest, nameOf } from './lib/supabase';
 
 /*
  * Words Edge, the app. One column, phone first. Four places: home, a run
@@ -18,7 +21,10 @@ const Back = ({ onClick }) => (
 );
 
 export default function App() {
-    const [screen, setScreen] = useState('home'); // home | play | daily | collection | about
+    const [screen, setScreen] = useState('home'); // home | play | daily | collection | board | account | about
+    const user = useUser();
+    // a finished run goes to the board when someone is signed in
+    const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const [daily, setDaily] = useState(() => todaysDaily());
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
     useEffect(() => {
@@ -27,13 +33,15 @@ export default function App() {
     }, []);
     const home = () => { setDaily(todaysDaily()); setScreen('home'); };
 
-    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><WordsEdge onExit={home} /></div>;
+    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><WordsEdge onExit={home} onRun={onRun} /></div>;
     if (screen === 'daily') {
         const d = daily;
-        return <div className="we-shell"><Back onClick={home} /><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} /></div>;
+        return <div className="we-shell"><Back onClick={home} /><WordsEdge seed={d.seed} daily={{ ...d, record: (r) => { d.record(r); } }} onExit={home} onRun={onRun} /></div>;
     }
     if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><Collection /></div>;
     if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><About /></div>;
+    if (screen === 'board') return <div className="we-shell"><Back onClick={home} /><Leaderboard user={user} onSignIn={() => go('account')} /></div>;
+    if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><Account user={user} /></div>;
 
     const h = history(); const have = Object.keys(collection()).length; const run = streak();
     return (
@@ -57,10 +65,16 @@ export default function App() {
                         <div className="mt-1 font-heading text-lg">{daily.played.peak.toLocaleString('en-GB')} peak · {daily.played.cleared} cards. Back tomorrow.</div>
                     </div>
                 ) : (
-                    <Btn primary onClick={() => go('daily')}>Daily #{daily.number} · {daily.label}</Btn>
+                    <Btn primary onClick={() => go('daily')}>Daily #{daily.number}</Btn>
                 )}
-                <Btn onClick={() => go('play')}>Free play</Btn>
+                <Btn onClick={() => go('play')}>Play</Btn>
                 <Btn onClick={() => go('collection')}>Your arcana</Btn>
+                {hasCloud && <Btn onClick={() => go('board')}>Leaderboard</Btn>}
+                {hasCloud && (
+                    <button type="button" onClick={() => go('account')} className="mt-1 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                        {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}
+                    </button>
+                )}
                 <button type="button" onClick={() => go('about')} className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
             </div>
         </div>
