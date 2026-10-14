@@ -44,13 +44,22 @@ export default function App() {
     if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Account user={user} /></div></div>;
 
     const h = history(); const have = Object.keys(collection()).length; const run = streak();
+    const [how, setHow] = useState(false);
     return (
         <div className="we-shell">
             <div className="we-body">
             <div className="text-center">
                 <WordsEdgeLogo className="mx-auto h-auto w-[260px] max-w-full text-accent" />
-                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
-                <p className="mt-3 font-heading text-base text-textSecondary">One letter rule, one category, a clock that bleeds points. Say the word.</p>
+                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight">
+                    <span className="outline-text">Type fast.</span> Think faster.
+                    {/* how to play, behind a small mark: there when wanted, not in the way */}
+                    <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="ml-3 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight align-middle font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
+                </h1>
+                {how && (
+                    <p id="how-to-play" className="mt-4 font-heading text-base leading-relaxed text-textSecondary">
+                        You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep. Skip if you are stuck; it costs a little. When your points run out, the game ends and you draw a card.
+                    </p>
+                )}
             </div>
 
             <div className="my-8 grid grid-cols-3 gap-2 text-center font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">
