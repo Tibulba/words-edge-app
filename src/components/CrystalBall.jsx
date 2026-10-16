@@ -27,11 +27,12 @@ const W = 192, H = 216;         // the ball canvas, in game pixels: 120 of sky a
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
 const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
-// The opening: the glass is dark and the air clear. At T_REVEAL the inside of
-// the glass (the card, or the stars) fades up; once it is mostly there the
-// fire begins round it (T_FIRE - a strand before the glass had come up read
-// as out of sync); a second after the fire, the room's haze fills in behind.
-const T_REVEAL = 700, T_INSIDE_MS = 900, T_FIRE = T_REVEAL + 500, T_BACKDROP = T_FIRE + 1300; // the fire's ramp is eased, so its first strands show ~300ms after T_FIRE
+// The opening, in strict order: the glass is dark and the air clear; the
+// stars (or the card) come up inside the glass and FINISH; then the fire
+// begins round it; and only once the fire is well established does the
+// room's haze fill in behind. (The fire's eased ramp shows its first strands
+// ~1s after T_FIRE.)
+const T_REVEAL = 500, T_INSIDE_MS = 900, T_FIRE = T_REVEAL + T_INSIDE_MS + 300, T_BACKDROP = T_FIRE + 2600;
 
 const VOID = [8, 8, 8];
 const DEEPER = [46, 9, 8];      // the backdrop's faintest band
@@ -313,7 +314,12 @@ function renderCloud(buf, P, t, p, grow = 1) {
                 const lobe2 = noise(x * P.lobe.scale * 1.7 + 41.3 + P.phase + t * P.lobe.speed * 0.9, y * P.lobe.scale * 0.55 + 17.1 + t * P.lobe.speed * 1.4);
                 // the second field is easier on the right, since the first favours the left at page start
                 const gate = Math.max(smooth(clamp01((lobe - 0.48) / 0.3)), smooth(clamp01((lobe2 - (x > CX ? 0.34 : 0.52)) / 0.3)));
-                m = P.inside * smooth(clamp01((bdR + lap) / lap)) * gate * sides;
+                const tongue = P.inside * smooth(clamp01((bdR + lap) / lap)) * gate * sides;
+                // And whatever was outside CARRIES a little over the edge, fading on
+                // the ragged distance. Replacing the mask here outright cut every
+                // flame that failed the tongue gate exactly at the circle.
+                const carry = m * smooth(clamp01((bdR + 10) / 10));
+                m = Math.max(tongue, carry);
             }
             // The birth, AFTER the body block: that block assigns the mask, and
             // when the birth gate ran before it the tongues on the glass ignored
@@ -337,8 +343,10 @@ function renderCloud(buf, P, t, p, grow = 1) {
 
             const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
-            // and only the bright bands cross onto the body - a dark one over black is a smudge
-            if (onBody && col !== BONE && col !== RED) { z[i + 3] = 0; continue; }
+            // and only the bright bands cross deep onto the body - a dark one over
+            // black is a smudge - but a dark flame may lap the first few ragged
+            // pixels, so its edge is the smoke's, not the circle's
+            if (onBody && col !== BONE && col !== RED && bdR < -3) { z[i + 3] = 0; continue; }
             z[i] = col[0]; z[i + 1] = col[1]; z[i + 2] = col[2]; z[i + 3] = 255;
         }
     }
