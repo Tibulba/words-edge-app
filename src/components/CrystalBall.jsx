@@ -28,9 +28,10 @@ const FW = W, FH = H;           // its fog is computed at the ball's own resolut
 const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
 // The opening: the glass is dark and the air clear. At T_REVEAL the inside of
-// the glass (the card, or the stars) and the fire round it come up together;
-// a second later the room's haze begins to fill in behind.
-const T_REVEAL = 700, T_INSIDE_MS = 1100, T_BACKDROP = T_REVEAL + 1000;
+// the glass (the card, or the stars) fades up; once it is mostly there the
+// fire begins round it (T_FIRE - a strand before the glass had come up read
+// as out of sync); a second after the fire, the room's haze fills in behind.
+const T_REVEAL = 700, T_INSIDE_MS = 900, T_FIRE = T_REVEAL + 500, T_BACKDROP = T_FIRE + 1300; // the fire's ramp is eased, so its first strands show ~300ms after T_FIRE
 
 const VOID = [8, 8, 8];
 const DEEPER = [46, 9, 8];      // the backdrop's faintest band
@@ -82,12 +83,12 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // it climbs, so with the tall lobes it tapers into wisps. And nothing below
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
-    reach: 96, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.3, halo: 0.65 }, ragged: 24, below: 0.7,
+    reach: 104, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
+    grip: { at: 12, width: 30, ring: 0.5, halo: 0.85 }, ragged: 24, below: 0.45, // behind the glass: strands all round, below too
     glow: { reach: 40, gain: 0.14, mul: 1.6, add: 0.04 },
     plume: { height: 116, width: 34, gain: 0.85, taper: 0.42 },
     flow: { turn: 0, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
-    lobe: { scale: 0.028, floor: 0.3, gain: 1.0, speed: 0.00008 },
+    lobe: { scale: 0.028, floor: 0.42, gain: 1.0, speed: 0.00008 },
     bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
     repel: 0.35,
 };
@@ -613,7 +614,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
         // The ball starts clean; over BIRTH_MS the smoke comes out round it.
-        const BIRTH_MS = 4200, HOLD_MS = T_REVEAL, born = performance.now(); // a clean beat, then the smoke
+        const BIRTH_MS = 4200, HOLD_MS = T_FIRE, born = performance.now(); // a clean beat, the glass, then the smoke
 
         function drawInside(cy, p, vis = 1) {
             if (art.current) {
@@ -676,6 +677,17 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             ctx.fillStyle = rgb(BONE);
             ctx.beginPath(); ctx.arc(CX + 3, cy - 3, R - 1, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
+            // faint reflections in the glass: a window's arc up left, a second
+            // glint low right, and a warm smear of the fire low left - all very
+            // faint, and up with the inside
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 0.16 * vis; ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(CX, cy, R - 7, Math.PI * 1.12, Math.PI * 1.42); ctx.stroke();
+            ctx.globalAlpha = 0.08 * vis;
+            ctx.beginPath(); ctx.arc(CX, cy, R - 5, Math.PI * 0.08, Math.PI * 0.3); ctx.stroke();
+            ctx.globalAlpha = 0.1 * vis; ctx.strokeStyle = rgb(RED); ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(CX, cy, R - 6, Math.PI * 0.62, Math.PI * 0.86); ctx.stroke();
+            ctx.globalAlpha = 1;
             ctx.restore();
             ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(CX, cy, R - 0.5, 0, Math.PI * 2); ctx.stroke();
