@@ -270,6 +270,9 @@ function renderCloud(buf, P, t, p, grow = 1) {
             let m = Math.max(ring, halo);
             // thin below the sphere's centre: fire goes up, and the base stays mostly clear
             m *= 1 - P.below * smooth(clamp01((y - CY) / (R + 14)));
+            // and to nothing at the canvas's sides and top, so the frame never cuts a
+            // flame flat (the reach plus the ragged outline can exceed the margin)
+            m *= smooth(clamp01(Math.min(x, W - 1 - x) / 18)) * smooth(clamp01(y / 12));
             // and the smoke stands off the base's sides by `standoff`, so a tongue
             // beside the support sits out to the side rather than on its shoulder
             // (the RAGGED distance: with the exact one the gap's edge ran straight
@@ -334,7 +337,11 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // the birth and showed from the first frame. The tongues come in the
             // back half of the birth (+0.45 on the body).
             if (grow < 1) {
-                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH) + (bd < 0 ? 0.55 : 0);
+                // on the glass, the tongues at its left and right edges come up with the
+                // fire ("1 or 2 more flames in the beginning on the ball's left and right
+                // edges"); the rest of the glass's tongues wait for the back half
+                const atEdge = Math.abs(x - CX) > R * 0.72;
+                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH) + (bd < 0 ? (atEdge ? 0.08 : 0.55) : 0);
                 m *= smooth(clamp01((grow * 1.2 - when) / 0.22)); // each chunk fades up over ~a fifth of the birth, not pops
             }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
