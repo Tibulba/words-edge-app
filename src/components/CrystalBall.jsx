@@ -56,20 +56,28 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // (see `field`) - `ridge` is the mix - so the band cuts fall along veins and
 // creases at three scales, with gaps between, not round blobs. The grip is loose: a wide, weak ring and more halo, and the
 // filaments decide the outline.
+//
+// Fireball: within `glow.reach` of the body the field is lifted by `glow.gain`,
+// so the bands there run bright - a corona hugging the glass and the base -
+// and go dark further out, where the tall lobes become licks. The body is the
+// sphere AND its base (`bodyDist`): the cloud laps either edge by `lap` and
+// is gone inside; the base is held, not buried.
 const BACK = {
-    reach: 96, below: 0.3, inside: 0.5, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.55 },
+    reach: 96, below: 0.3, inside: 0.5, lap: 14, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
+    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.7 },
+    glow: { reach: 40, gain: 0.14 },
     flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
     bands: [[0.68, RED], [0.47, BLOOD], [0.31, DEEP]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, below: 0.9, inside: 0.8, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.35 },
+    reach: 70, below: 0.9, inside: 0.8, lap: 11, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.6 },
+    glow: { reach: 24, gain: 0.24 },
     flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
-    bands: [[0.64, BONE], [0.5, RED], [0.36, BLOOD]],
+    bands: [[0.7, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
 };
 
@@ -195,6 +203,18 @@ function cut(bands, n) {
     return null;
 }
 
+// Signed distance to the body - the sphere or its base, whichever is nearer;
+// negative inside. The base is the trapezoid drawBase draws, treated as a box
+// whose half-width grows from its top to its bottom.
+function bodyDist(x, y) {
+    const sphere = Math.hypot(x - CX, y - CY) - R;
+    const top = BASE_TOP, bottom = BASE_BOTTOM;
+    const u = clamp01((y - top) / (bottom - top));
+    const hw = 30 + 10 * u;
+    const base = Math.max(Math.abs(x - CX) - hw, top - y, y - bottom);
+    return Math.min(sphere, base);
+}
+
 // One of the ball's clouds into an ImageData at the ball's resolution. It was
 // half resolution scaled 2x, which put 4px fog pixels beside a 2px ball; the
 // mismatch showed next to the glass.
@@ -206,37 +226,40 @@ function renderCloud(buf, P, t, p) {
             const i = (fy * FW + fx) * 4;
             const x = fx, y = fy;
             const d = Math.hypot(x - CX, y - CY);
+            const bd = bodyDist(x, y); // to the sphere or the base, negative inside
 
-            // the grip: a ring round the rim, and a softer halo beyond it
+            // the grip: a ring round the body, and a softer halo beyond it
             const g = P.grip;
-            const ring = Math.exp(-((d - (R + g.at)) ** 2) / (2 * g.width * g.width)) * g.ring;
-            const halo = clamp01((R + P.reach - d) / P.reach) * g.halo;
+            const ring = Math.exp(-((bd - g.at) ** 2) / (2 * g.width * g.width)) * g.ring;
+            const halo = clamp01((P.reach - bd) / P.reach) * g.halo;
             let m = Math.max(ring, halo);
             // fuller at the sides and below: the top keeps `grip.top` of it
             const upness = clamp01(-(y - CY) / (d || 1)); // 1 straight above, 0 level or below
             m *= g.top + (1 - g.top) * (1 - smooth(upness));
             // and it lets go below the base, so the wordmark stays clear
-            if (y > CY + R + 8) m *= clamp01(1 - ((y - CY - R - 8) / 34) * P.below);
+            if (y > BASE_BOTTOM - 6) m *= clamp01(1 - ((y - BASE_BOTTOM + 6) / 30) * P.below);
             // fingers: lobes stretched tall
             const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
             m *= P.lobe.floor + P.lobe.gain * lobe;
-            // The smoke laps over the rim but never covers the glass: inside the
-            // sphere it fades from full at the edge to nothing by half the
-            // radius, so the centre - the card, the stars - always reads.
-            const onGlass = d < R;
-            if (onGlass) m *= P.inside * smooth(clamp01((d - R * 0.5) / (R * 0.5)));
+            // The smoke laps over the body's edge - glass or base alike - but
+            // never covers it: inside, it fades from full at the edge to nothing
+            // `lap` pixels in, so the card, the stars and the base all read.
+            const onBody = bd < 0;
+            if (onBody) m *= P.inside * smooth(clamp01((bd + P.lap) / P.lap));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 44, P.repel);
             const f = flow(x, y, t, P.flow, c, s, CX, CY);
             const nx = f.x * P.scale + P.phase + f.wx + rp.dx;
             const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
-            const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1;
+            // the corona: brighter the nearer the body
+            const glow = P.glow.gain * smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach));
+            const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1 + glow;
 
             const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
-            // and only the bright bands cross it - the dark one over black glass is a smudge
-            if (onGlass && col !== BONE && col !== RED) { z[i + 3] = 0; continue; }
+            // and only the bright bands cross onto the body - a dark one over black is a smudge
+            if (onBody && col !== BONE && col !== RED) { z[i + 3] = 0; continue; }
             z[i] = col[0]; z[i + 1] = col[1]; z[i + 2] = col[2]; z[i + 3] = 255;
         }
     }
