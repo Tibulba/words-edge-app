@@ -1,19 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { hasCloud, topScores, myRank, nameOf } from '../lib/supabase';
+import { ScreenHead } from '../components/Nav';
 
 /* All time, by best peak. The player's own line is marked, and their rank shown even when off the top fifty. */
-export default function Leaderboard({ user, onSignIn }) {
+export default function Leaderboard({ user, onBack, onSignIn }) {
     const [rows, setRows] = useState(null);
     const [me, setMe] = useState(null);
     useEffect(() => { topScores(50).then(setRows); if (user) myRank(user).then(setMe); }, [user]);
-    if (!hasCloud) return <p className="pt-6 font-heading text-base text-textSecondary">The board is not switched on in this build.</p>;
+    if (!hasCloud) return <div className="pt-6"><ScreenHead onBack={onBack} title="All time" /><p className="mt-4 font-heading text-base text-textSecondary">The board is not switched on in this build.</p></div>;
     const mine = nameOf(user);
     return (
         <div className="pt-6">
-            <div className="flex items-baseline justify-between">
-                <h2 className="font-heading text-2xl font-bold tracking-tight">All time</h2>
-                {me && <span className="font-data text-[11px] uppercase tracking-[0.12em] text-accent">You · #{me.rank}</span>}
-            </div>
+            <ScreenHead onBack={onBack} title="All time" right={me && <span className="font-data text-[11px] uppercase tracking-[0.12em] text-accent">You · #{me.rank}</span>} />
             {!user && (
                 <button type="button" onClick={onSignIn} className="mt-3 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in to get on it →</button>
             )}

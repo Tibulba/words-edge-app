@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history, lastUnlocked } from './game/arcana';
 import CrystalBall from './components/CrystalBall';
+import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
@@ -16,25 +17,14 @@ import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 const Btn = ({ children, primary = false, ...p }) => (
     <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? 'is-primary' : ''} ${p.className || ''}`}>{children}</button>
 );
-/* The way home: a chevron in pixels, muted, in a 44px target. It used to be the
-   words "← Home", which sat on the same line as each screen's title and fought it. */
-const Back = ({ onClick }) => {
-    const rows = ['....#', '...#.', '..#..', '.#...', '..#..', '...#.', '....#'];
-    const cells = [];
-    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
-    return (
-        <button type="button" onClick={onClick} aria-label="Home" className="we-back flex h-11 w-11 items-center justify-center text-textSecondary/70 transition-colors hover:text-accent">
-            <svg aria-hidden="true" viewBox="0 0 5 7" width="10" height="14" shapeRendering="crispEdges">
-                {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
-            </svg>
-        </button>
-    );
-};
-
 export default function App() {
     const [screen, setScreen] = useState('home'); // home | play | collection | board | account | about
     const user = useUser();
     const [how, setHow] = useState(false); // the how-to-play, on the home screen
+    // the haze's floor: it is gone by the top of Play. Declared here, above the
+    // early returns: a hook after them renders on the home screen only, and the
+    // moment the screen changes React sees fewer hooks and throws.
+    const playRef = useRef(null);
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
@@ -46,32 +36,45 @@ export default function App() {
     }, []);
     const home = () => setScreen('home');
 
-    if (screen === 'play') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
-    if (screen === 'collection') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Collection /></div></div>;
-    if (screen === 'about') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><About /></div></div>;
-    if (screen === 'board') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Leaderboard user={user} onSignIn={() => go('account')} /></div></div>;
-    if (screen === 'account') return <div className="we-shell"><Back onClick={home} /><div className="we-body"><Account user={user} /></div></div>;
+    // Each screen carries its own way home, beside its title (or beside Points, in a run).
+    if (screen === 'play') return <div className="we-shell"><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
+    // Fool's mode: no onRun - its scores never go to the board
+    if (screen === 'fools') return <div className="we-shell"><div className="we-body"><WordsEdge mode="fools" onExit={home} /></div></div>;
+    if (screen === 'collection') return <div className="we-shell"><div className="we-body"><Collection onBack={home} /></div></div>;
+    if (screen === 'about') return <div className="we-shell"><div className="we-body"><About onBack={home} /></div></div>;
+    if (screen === 'board') return <div className="we-shell"><div className="we-body"><Leaderboard user={user} onBack={home} onSignIn={() => go('account')} /></div></div>;
+    if (screen === 'account') return <div className="we-shell"><div className="we-body"><Account user={user} onBack={home} /></div></div>;
 
-    const h = history(); const have = Object.keys(collection()).length;
+    const h = history(); const owned = collection(); const have = Object.keys(owned).length;
+    const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         <div className="we-shell">
             <div className="we-body">
+            {/* The page glitches in, piece by piece - the mark, the line, the
+                buttons, the small type - the same entrance the cards use. The ball
+                does not glitch: its own fire reveals it. */}
             <div className="text-center">
                 {/* the crystal ball: your last card through the glass, or potential */}
                 {/* the base dissolves toward its bottom; the wordmark is pulled up into
                     that fade so the type rises out of it rather than sitting on a shelf */}
-                <CrystalBall card={lastUnlocked()} className="-mb-6" />
-                {/* the mark, centred on its own; the ? hangs off its right edge without moving it */}
-                <div className="relative mx-auto w-[360px] max-w-full">
-                    <WordsEdgeLogo className="h-auto w-full text-accent" />
+                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="-mb-6" />
+                {/* the mark, centred on its own; the ? hangs off its right edge without moving it.
+                    z-2: the ball's canvas (z-1) overlaps the top of the mark by the -mb-6, and
+                    the mark must sit ON the base's fade, not under the fumes */}
+                <div className="glitch-in relative z-[2] mx-auto w-[360px] max-w-full">
+                    {/* the shadow sits on a wrapper, not the svg: an inline svg clips its
+                        filter output to its own box, which cut the halo flat at the edges */}
+                    <div className="wordmark-shadow">
+                        <WordsEdgeLogo className="block h-auto w-full overflow-visible text-accent" />
+                    </div>
                     <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-8 -top-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
                 </div>
-                <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
+                <h1 className="glitch-in mt-6 font-heading text-3xl font-bold tracking-tight" style={{ animationDelay: '0.14s' }}><span className="outline-text">Type fast.</span> Think faster.</h1>
             </div>
 
-            <div className="mt-10 flex flex-col gap-3">
-                <Btn primary onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
+            <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.28s' }}>
+                <Btn primary ref={playRef} onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
                     <Btn onClick={() => go('collection')}>
                         <span className="inline-flex items-center justify-center gap-3">
@@ -81,13 +84,24 @@ export default function App() {
                         </span>
                     </Btn>
                 )}
+                {/* Fool's mode: pick the word from four. Shown once you have played;
+                    The Fool's Cap unlocks it, and the locked button says so. */}
+                {played && (
+                    <Btn onClick={() => go('fools')} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
+                        <span className="inline-flex items-center justify-center gap-3">
+                            <CapIcon />
+                            Fool's mode
+                            {!foolOwned && <span className="text-textSecondary">· The Fool's Cap unlocks it</span>}
+                        </span>
+                    </Btn>
+                )}
             </div>
 
             {/* earned by playing: the best, and the board */}
             {played && <p className="mt-6 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Best {h.best.toLocaleString('en-GB')}</p>}
             {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} onSignIn={() => go('account')} />}
 
-            <div className="mt-8 flex flex-col items-center gap-3">
+            <div className="glitch-in mt-8 flex flex-col items-center gap-3" style={{ animationDelay: '0.42s' }}>
                 {played && hasCloud && (
                     <button type="button" onClick={() => go('account')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                         {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}
@@ -133,6 +147,18 @@ function PlayIcon() {
     );
 }
 
+/* The Fool's Cap, in pixels: three points and a brim, on a 9 x 7 grid. */
+function CapIcon() {
+    const rows = ['#...#...#', '#...#...#', '##.###.##', '#########', '.#######.', '.#######.', '..#####..'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 9 7" width="18" height="14" shapeRendering="crispEdges" className="text-accent">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
+    );
+}
+
 /* A card, in pixels: a 7 x 9 grid, the frame and a mark in the middle. */
 function CardIcon() {
     const rows = ['#######', '#.....#', '#..#..#', '#.###.#', '#..#..#', '#.....#', '#..#..#', '#.....#', '#######'];
@@ -173,16 +199,18 @@ function HomeBoard({ user, onMore, onSignIn }) {
 /* Your Arcana: the same stage as the end of a run - triangles through the whole
    deck, locked cards as a tease, a ? for the words - opening on the first card
    you own, or the top of the deck if you own none yet. */
-function Collection() {
+function Collection({ onBack }) {
     const owned = collection();
     const have = Object.keys(owned).length;
     const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
     return (
-        <div className="pt-10">
-            <h2 className="font-heading text-2xl font-bold tracking-tight">Your arcana</h2>
-            <p className="mt-1 font-heading text-base text-textSecondary">
-                {have ? 'Cards for how a run went. Rare ones need a particular kind of run.' : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
-            </p>
+        <div className="pt-6">
+            <ScreenHead
+                onBack={onBack}
+                title="Your arcana"
+                hintLabel="Your arcana"
+                hint={have ? 'Cards for how a run went. Rare ones need a particular kind of run.' : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
+            />
             <ArcanaStage owned={owned} stage={stage} setStage={setStage} className="mt-6" />
             <ArcanaCollection
                 owned={owned}
@@ -195,10 +223,10 @@ function Collection() {
     );
 }
 
-function About() {
+function About({ onBack }) {
     return (
         <div className="pt-6 font-heading text-base leading-relaxed text-textPrimary">
-            <h2 className="text-2xl font-bold tracking-tight">About</h2>
+            <ScreenHead onBack={onBack} title="About" />
             <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you unlock cards of the arcana for how it went.</p>
             <p className="mt-4">It is free, with no ads and no account. Your collection lives on this device.</p>
             <p className="mt-4">The dictionary is thin in places. When you know a word fits and the game disagrees, say so: <em>I don't care, I'm right</em> is a real button.</p>

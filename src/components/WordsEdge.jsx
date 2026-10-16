@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor, optionsFor } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
+import { Back } from './Nav';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -29,8 +30,15 @@ function Rule({ label, value, accent = false }) {
 
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
-export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null }) {
+// `mode`: 'type' is the game - you type the word. 'fools' is Fool's mode,
+// unlocked by The Fool's Cap: the answer is among four options and you pick
+// it. A wrong pick costs what a skip costs and strikes that option; the card
+// stays, still bleeding. Hint strikes two wrong options for half the value.
+// Fool's runs keep no score (no best, nothing to the board) and their only card
+// reward is The Fool's Cap itself, earned again.
+export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type' }) {
     const compact = false; const notice = null;
+    const fools = mode === 'fools';
     const [phase, setPhase] = useState('ready'); // ready | playing | over
     const [score, setScore] = useState(START_SCORE);
     const [cleared, setCleared] = useState(0);
@@ -49,6 +57,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [hint, setHint] = useState('');
     const [hintUsed, setHintUsed] = useState(false);
     const [shake, setShake] = useState(false);
+    const [options, setOptions] = useState([]); // Fool's mode: the four words on offer
+    const [struck, setStruck] = useState([]);   // ... and the ones already shown wrong
     // The card the run earned (see game/arcana) and what this browser holds.
     const [arcana, setArcana] = useState(null); // the cards this run earned, in order
     const [stage, setStage] = useState(0);      // which card of the whole deck is on the stage
@@ -77,6 +87,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
+        if (fools) { setOptions(optionsFor(next, rng.current)); setStruck([]); }
         setValue(START_SCORE * next.multiplier);
         setEntry('');
         setMessage('');
@@ -84,7 +95,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setHint('');
         setHintUsed(false);
         dealtAt.current = performance.now();
-    }, []);
+    }, [fools]);
 
     const start = useCallback(() => {
         rng.current = makeRng(seed ?? undefined); recent.current = [];
@@ -110,13 +121,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // Bled out on a card rather than skipped off one: same thing to
             // the triggers.
             if (!stats.outOnMultiplier && cardRef.current) stats.outOnMultiplier = cardRef.current.multiplier;
-            const dealt = dealArcana(stats, stats.before);
-            setOwned(recordRun(stats, dealt));
+            // Fool's mode has one reward only: the cap that opened it, earned again.
+            const dealt = fools ? [ARCANA.find((c) => c.id === 'fools-cap')] : dealArcana(stats, stats.before);
+            setOwned(recordRun(stats, dealt, { keepScore: !fools }));
             setArcana(dealt);
             // open the stage on the first card this run unlocked
             setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
         }
-    }, []);
+    }, [fools]);
 
     // Value drain. Restarts whenever the card changes; floors at one tick's
     // worth so a card is never literally worthless. Once it is on the floor
@@ -223,9 +235,39 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (hintUsed || !card) return;
         setHintUsed(true);
         if (run.current) run.current.hints += 1;
-        setHint(hintFor(card.target));
+        if (fools) {
+            // strike two of the wrong ones
+            const wrong = options.filter((o) => !o.ok && !struck.includes(o.word)).map((o) => o.word);
+            setStruck((s0) => [...s0, ...wrong.slice(0, 2)]);
+        } else {
+            setHint(hintFor(card.target));
+        }
         setValue((v) => Math.max(1, Math.floor(v / 2)));
     };
+
+    // Fool's mode: pick one of the four.
+    const pickOption = (opt) => {
+        if (!card || phase !== 'playing' || struck.includes(opt.word)) return;
+        if (opt.ok) { advance(value, true); return; }
+        const penalty = skipCost();
+        const next = score - penalty;
+        if (run.current) run.current.wrongPicks = (run.current.wrongPicks || 0) + 1;
+        if (next <= 0) {
+            if (run.current) run.current.outOnMultiplier = card.multiplier;
+            setScore(0);
+            finish();
+            return;
+        }
+        setScore(next);
+        setStruck((s0) => [...s0, opt.word]);
+        reject(`Not that one (−${penalty})`, false);
+    };
+    // 1-4 on the keyboard pick the options
+    useEffect(() => {
+        if (!fools || phase !== 'playing') return undefined;
+        const onKey = (e) => { const k = Number(e.key); if (k >= 1 && k <= options.length) pickOption(options[k - 1]); };
+        window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+    });
 
     useEffect(() => {
         if (phase === 'playing' && score <= 0) finish();
@@ -271,7 +313,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">Game over</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
                 <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
-                    Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
+                    Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared{fools ? " · Fool's mode, the score isn't kept" : ''}
                 </p>
 
                 {/* The stage: the whole arcana, paged with the triangles, opening on the
@@ -308,11 +350,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         <div>
             {/* Score / value */}
             <div className="flex items-end justify-between border-b border-surfaceLight pb-3">
-                <div className="text-left">
-                    <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
-                        {bleeding ? 'Bleeding' : 'Points'}
+                {/* the way home sits with the score, not in a corner of its own */}
+                <div className="flex items-center gap-1">
+                    {onExit && <Back onClick={onExit} className="-ml-3" />}
+                    <div className="text-left">
+                        <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
+                            {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}
+                        </div>
+                        <div className={`font-heading text-2xl font-bold ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                     </div>
-                    <div className={`font-heading text-2xl font-bold ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
                 <div className="text-right">
                     <div className="flex items-center justify-end gap-2">
@@ -342,7 +388,25 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 ))}
             </div>
 
-            {/* Entry */}
+            {/* Entry: the four options in Fool's mode, the input otherwise */}
+            {fools ? (
+                <div className={`mt-6 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                    {options.map((o, i) => {
+                        const out = struck.includes(o.word);
+                        return (
+                            <button
+                                key={o.word}
+                                type="button"
+                                onClick={() => pickOption(o)}
+                                disabled={out}
+                                className={`monolithic-btn px-3 py-4 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}
+                            >
+                                <span className="mr-2 font-data text-[10px] text-textSecondary">{i + 1}</span>{o.word}
+                            </button>
+                        );
+                    })}
+                </div>
+            ) : (
             <input
                 ref={inputRef}
                 value={entry}
@@ -357,6 +421,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     message && !overridable ? 'border-accent' : 'border-surfaceLight focus:border-accent/60'
                 } ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
             />
+            )}
 
             {hint && (
                 <div className="mt-3 text-center font-data text-lg tracking-[0.18em] text-accent">{hint}</div>
@@ -374,7 +439,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     disabled={hintUsed}
                     className="flex-1 whitespace-nowrap border border-surfaceLight px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-accent transition-colors hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                    {hintUsed ? 'Revealed' : 'Hint −50%'}
+                    {hintUsed ? (fools ? 'Struck' : 'Revealed') : (fools ? 'Strike 2 −50%' : 'Hint −50%')}
                 </button>
                 <button
                     onClick={quit}
