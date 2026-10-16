@@ -51,20 +51,25 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // further out; the lobes are stretched tall so they read as fingers rising
 // round the glass. Across the glass almost never: only where a lobe is
 // strongest (`gate`), and only the bright bands.
+//
+// Texture: smoke, not camouflage. The field is part fbm, part its turbulence
+// (see `field`) - `ridge` is the mix - so the band cuts fall along veins and
+// creases at three scales, with gaps between, not round blobs. The grip is loose: a wide, weak ring and more halo, and the
+// filaments decide the outline.
 const BACK = {
-    reach: 96, below: 0.3, inside: 0.3, gate: 0.9, scale: 0.034, drift: 0.00007, phase: 0,
-    grip: { at: 12, width: 26, halo: 0.9, top: 0.55 },
+    reach: 96, below: 0.3, inside: 0.5, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
+    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.55 },
     flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
-    bands: [[0.6, RED], [0.44, BLOOD], [0.31, DEEP]],
+    bands: [[0.68, RED], [0.47, BLOOD], [0.31, DEEP]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, below: 0.9, inside: 0.6, gate: 0.72, scale: 0.05, drift: 0.00013, phase: 17.3,
-    grip: { at: 4, width: 15, halo: 0.6, top: 0.3 },
+    reach: 70, below: 0.9, inside: 0.8, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.35 },
     flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
-    bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
+    bands: [[0.64, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
 };
 
@@ -91,12 +96,17 @@ const FRONT = {
 // covering the haze, not touching it.
 const BACKDROP = {
     maxWidth: 1080, fps: 12,
-    ambient: 0.32, focusGain: 0.7, focusRadius: 0.5,
+    ambient: 0.32, focusGain: 0.45, focusRadius: 0.5,
     floorFadePx: 160, // the haze is gone by the floor (the Play button's top), fading in over this
     scale: 0.07,
-    flow: { turn: Math.PI * 2 / 90000, wScale: 0.022, wSpeed: 0.00006, wAmp: 1.3 },
+    // Motion is mostly the warp writhing; the turn is so slow (one lap in six
+    // minutes) that it reads as drift, not a wheel - at 90s he could see it
+    // rotating. The warp is bigger and slower-scaled: wide curls.
+    flow: { turn: Math.PI * 2 / 360000, wScale: 0.016, wSpeed: 0.00008, wAmp: 2.2 },
+    ridge: 0.5,
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
-    bands: [[0.7, RED], [0.56, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
+    // the bright band is a thin vein; the two dark ones are the body of the smoke
+    bands: [[0.74, RED], [0.58, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
     wind: {
         G: 8,           // grid cell, in backdrop cells (~16 screen px)
         radiusPx: 150,  // how wide a stroke's push lands, in screen px
@@ -130,6 +140,19 @@ function noise(x, y) {
 }
 function fbm(x, y) {
     return 0.55 * noise(x, y) + 0.3 * noise(x * 2.1 + 7.3, y * 2.1 + 3.1) + 0.15 * noise(x * 4.3 + 11.7, y * 4.3 + 5.9);
+}
+// fbm blended with its turbulence: each octave's ridge (1 - |2n - 1|, bright
+// where that octave crosses its middle) summed with the same weights, so the
+// field carries a web of veins and creases at three scales - smoke, marble -
+// rather than the rounded blobs of fbm alone. `ridge` is the mix. Same three
+// noise calls as fbm. (Taking the ridge of the finished fbm instead is nearly
+// constant, since fbm hugs 0.5, and only lifts everything: one solid mass.)
+function field(x, y, ridge) {
+    const a = noise(x, y), b = noise(x * 2.1 + 7.3, y * 2.1 + 3.1), c = noise(x * 4.3 + 11.7, y * 4.3 + 5.9);
+    const f = 0.55 * a + 0.3 * b + 0.15 * c;
+    if (!ridge) return f;
+    const r = 0.55 * (1 - Math.abs(2 * a - 1)) + 0.3 * (1 - Math.abs(2 * b - 1)) + 0.15 * (1 - Math.abs(2 * c - 1));
+    return f * (1 - ridge) + r * ridge;
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -186,7 +209,7 @@ function renderCloud(buf, P, t, p) {
 
             // the grip: a ring round the rim, and a softer halo beyond it
             const g = P.grip;
-            const ring = Math.exp(-((d - (R + g.at)) ** 2) / (2 * g.width * g.width));
+            const ring = Math.exp(-((d - (R + g.at)) ** 2) / (2 * g.width * g.width)) * g.ring;
             const halo = clamp01((R + P.reach - d) / P.reach) * g.halo;
             let m = Math.max(ring, halo);
             // fuller at the sides and below: the top keeps `grip.top` of it
@@ -197,18 +220,18 @@ function renderCloud(buf, P, t, p) {
             // fingers: lobes stretched tall
             const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
             m *= P.lobe.floor + P.lobe.gain * lobe;
-            // Across the glass almost never: only a finger's tip where a lobe
-            // peaks. Thin dust over the sphere read as faded; frequent wisps
-            // hid the card.
+            // The smoke laps over the rim but never covers the glass: inside the
+            // sphere it fades from full at the edge to nothing by half the
+            // radius, so the centre - the card, the stars - always reads.
             const onGlass = d < R;
-            if (onGlass) m *= P.inside * smooth(clamp01((lobe - P.gate) / 0.15));
+            if (onGlass) m *= P.inside * smooth(clamp01((d - R * 0.5) / (R * 0.5)));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 44, P.repel);
             const f = flow(x, y, t, P.flow, c, s, CX, CY);
             const nx = f.x * P.scale + P.phase + f.wx + rp.dx;
             const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
-            const n = fbm(nx, ny) * m * rp.density + (m - 0.5) * 0.1;
+            const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1;
 
             const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
@@ -265,7 +288,7 @@ function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor) {
             // lowest band; the ball's focus lifts the field into the brighter
             // ones. Multiplying, as the ball's clouds do, caps faint regions at
             // ~0.13 - below every cut - so ambient haze could never appear.
-            const n = fbm(nx, ny) * rp.density + (m - 0.5);
+            const n = field(nx, ny, P.ridge) * rp.density + (m - 0.5);
 
             let col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
