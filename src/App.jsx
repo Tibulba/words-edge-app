@@ -21,6 +21,10 @@ export default function App() {
     const [screen, setScreen] = useState('home'); // home | play | collection | board | account | about
     const user = useUser();
     const [how, setHow] = useState(false); // the how-to-play, on the home screen
+    // the haze's floor: it is gone by the top of Play. Declared here, above the
+    // early returns: a hook after them renders on the home screen only, and the
+    // moment the screen changes React sees fewer hooks and throws.
+    const playRef = useRef(null);
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
@@ -41,7 +45,6 @@ export default function App() {
 
     const h = history(); const have = Object.keys(collection()).length;
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
-    const playRef = useRef(null); // the haze's floor: it is gone by the top of Play
     return (
         <div className="we-shell">
             <div className="we-body">
