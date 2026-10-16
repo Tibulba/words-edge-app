@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
-import { dealArcana, history, recordRun, collection } from '../game/arcana';
+import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaCard, ShareArcana, ArcanaCollection } from './ArcanaCard';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -51,11 +51,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [shake, setShake] = useState(false);
     // The card the run earned (see game/arcana) and what this browser holds.
     const [arcana, setArcana] = useState(null); // the cards this run earned, in order
-    const [arcIdx, setArcIdx] = useState(0);    // which of them is showing
+    const [stage, setStage] = useState(0);      // which card of the whole deck is on the stage
     const [owned, setOwned] = useState({});
     // A card picked from the collection to look at in the dealt card's place
     // (null: the dealt card).
-    const [browsing, setBrowsing] = useState(null);
     // Everything the arcana triggers read, gathered as the run goes.
     const run = useRef(null);
     const dealtAt = useRef(0);
@@ -92,8 +91,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setScore(START_SCORE);
         setCleared(0);
         setArcana(null);
-        setArcIdx(0);
-        setBrowsing(null);
+        setStage(0);
         run.current = {
             peak: START_SCORE, cleared: 0, hints: 0, skips: 0, overrides: 0, maxMultiplier: 1,
             fastestClear: null, solvedAtFloor: false, threeRuleClears: 0, outOnMultiplier: 0,
@@ -115,7 +113,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             const dealt = dealArcana(stats, stats.before);
             setOwned(recordRun(stats, dealt));
             setArcana(dealt);
-            setArcIdx(0);
+            // open the stage on the first card this run drew
+            setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
         }
     }, []);
 
@@ -275,47 +274,41 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
                 </p>
 
-                {/* The run's cards: every trigger the run hit draws one (game/arcana),
-                    paged with the arrows. A card picked from the collection below
-                    takes the stage instead. */}
+                {/* The stage: the whole arcana, paged with the arrows, opening on the
+                    first card this run drew. Cards you haven't earned show as a
+                    pixelated tease with what it takes to get them (game/arcana). */}
                 {arcana && (() => {
-                    const shown = browsing || arcana[arcIdx];
-                    const many = arcana.length > 1;
-                    const step = (d) => { setBrowsing(null); setArcIdx((i) => (i + d + arcana.length) % arcana.length); };
+                    const shown = ARCANA[stage];
+                    const got = !!owned[shown.id];
+                    const drawn = arcana.some((a) => a.id === shown.id);
+                    const step = (d) => setStage((i) => (i + d + ARCANA.length) % ARCANA.length);
+                    const label = drawn
+                        ? (arcana.length > 1 ? `You drew ${arcana.length} cards` : 'You drew')
+                        : got ? 'From your arcana' : 'Not yet';
                     return (
                         <div className="mt-8">
-                            <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">
-                                {browsing ? 'From your arcana' : many ? `You drew ${arcana.length} cards` : 'You drew'}
-                            </p>
+                            <p className={`font-data text-[12px] uppercase tracking-[0.15em] ${drawn ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
                             <div className="mx-auto mt-4 flex w-[min(360px,92vw)] items-center justify-center gap-3">
-                                {many && (
-                                    <button type="button" onClick={() => step(-1)} aria-label="Previous card"
-                                        className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">←</button>
-                                )}
+                                <button type="button" onClick={() => step(-1)} aria-label="Previous card"
+                                    className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">←</button>
                                 <div key={shown.id} className="glitch-in w-[min(300px,80vw)]">
-                                    <ArcanaCard card={shown} />
+                                    <ArcanaCard card={shown} locked={!got} />
                                 </div>
-                                {many && (
-                                    <button type="button" onClick={() => step(1)} aria-label="Next card"
-                                        className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">→</button>
-                                )}
+                                <button type="button" onClick={() => step(1)} aria-label="Next card"
+                                    className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">→</button>
                             </div>
-                            {many && !browsing && (
-                                <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                                    {arcIdx + 1} / {arcana.length}
-                                </p>
-                            )}
-                            {(browsing || many) && (
-                                <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                                    {shown.earn}{owned[shown.id] > 1 ? ` · drawn ${owned[shown.id]} times` : ''}
-                                </p>
-                            )}
+                            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                                {shown.numeral} · {stage + 1} / {ARCANA.length}
+                            </p>
+                            <p className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                                {shown.earn}{got && owned[shown.id] > 1 ? ` · drawn ${owned[shown.id]} times` : ''}
+                            </p>
                         </div>
                     );
                 })()}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {arcana && <ShareArcana card={browsing || arcana[arcIdx]} />}
+                    {arcana && owned[ARCANA[stage].id] && <ShareArcana card={ARCANA[stage]} />}
                     <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                         Again
                     </button>
@@ -329,14 +322,12 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     )}
                 </div>
 
+                {/* The grid is a jump index into the stage: any slot, earned or not. */}
                 <ArcanaCollection
                     owned={owned}
-                    current={browsing || (arcana && arcana[arcIdx])}
-                    onSelect={(c) => {
-                        // one of this run's cards: page to it; anything else: browse it
-                        const i = arcana ? arcana.findIndex((a) => a.id === c.id) : -1;
-                        if (i >= 0) { setArcIdx(i); setBrowsing(null); } else setBrowsing(c);
-                    }}
+                    current={ARCANA[stage]}
+                    onSelect={(c) => setStage(Math.max(0, ARCANA.findIndex((a) => a.id === c.id)))}
+                    browseLocked
                     className="mt-10 text-left"
                 />
             </div>
