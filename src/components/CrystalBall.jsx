@@ -84,7 +84,7 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
     reach: 104, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.5, halo: 0.85 }, ragged: 24, below: 0.45, // behind the glass: strands all round, below too
+    grip: { at: 12, width: 30, ring: 0.5, halo: 0.85 }, ragged: 24, below: 0.45, standoff: 10, // behind the glass: strands all round, below too
     glow: { reach: 40, gain: 0.14, mul: 1.6, add: 0.04 },
     plume: { height: 116, width: 34, gain: 0.85, taper: 0.42 },
     flow: { turn: 0, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
@@ -93,8 +93,8 @@ const BACK = {
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, inside: 0.7, lap: 16, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.3, halo: 0.55 }, ragged: 22, below: 0.8,
+    reach: 70, inside: 0.8, lap: 16, lapBase: 4, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.3, halo: 0.55 }, ragged: 22, below: 0.8, standoff: 16,
     glow: { reach: 24, gain: 0.24, mul: 1.6, add: 0.05 },
     plume: { height: 118, width: 22, gain: 0.75, taper: 0.42 },
     flow: { turn: 0, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
@@ -264,6 +264,9 @@ function renderCloud(buf, P, t, p, grow = 1) {
             let m = Math.max(ring, halo);
             // thin below the sphere's centre: fire goes up, and the base stays mostly clear
             m *= 1 - P.below * smooth(clamp01((y - CY) / (R + 14)));
+            // and the smoke stands off the base's sides by `standoff`, so a tongue
+            // beside the support sits out to the side rather than on its shoulder
+            if (y > BASE_TOP - 6 && bd > 0) m *= smooth(clamp01(bd / P.standoff));
             // the plume: wisps rising off the top of the glass, narrowing as they climb
             // The plume begins INSIDE the sphere (where the body rule discards it)
             // and ramps in over 18px, so it has no edge at the sphere's top - a
@@ -287,10 +290,6 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const lf = P.lobe.floor + P.lobe.gain * lobe;
             m *= lf;
             // the birth, chunk by chunk
-            if (grow < 1) {
-                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH);
-                m *= smooth(clamp01((grow * 1.15 - when) / 0.12));
-            }
             // The smoke laps over the body's edge - glass or base alike - but
             // never covers it: inside, it fades from full at the edge to nothing
             // `lap` pixels in, so the card, the stars and the base all read.
@@ -303,9 +302,24 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // the glass's lap would swallow it whole.
             // The lap follows the RAGGED outline and only strong lobes, so what
             // crosses is a few tongues, not a crescent tracing the rim.
+            // ... and mostly at the glass's left and right edges, not its top or foot.
+            // Two independent lobe fields drive the tongues, so there are one or
+            // two more of them round the edges than the cloud's own lobes give.
             if (onBody) {
                 const lap = d < R ? P.lap : P.lapBase;
-                m = P.inside * smooth(clamp01((bdR + lap) / lap)) * smooth(clamp01((lobe - 0.55) / 0.3));
+                const sides = 0.3 + 0.7 * clamp01(Math.abs(x - CX) / R);
+                const lobe2 = noise(x * P.lobe.scale * 1.7 + 41.3 + P.phase + t * P.lobe.speed * 0.9, y * P.lobe.scale * 0.55 + 17.1 + t * P.lobe.speed * 1.4);
+                // the second field is easier on the right, since the first favours the left at page start
+                const gate = Math.max(smooth(clamp01((lobe - 0.48) / 0.3)), smooth(clamp01((lobe2 - (x > CX ? 0.34 : 0.52)) / 0.3)));
+                m = P.inside * smooth(clamp01((bdR + lap) / lap)) * gate * sides;
+            }
+            // The birth, AFTER the body block: that block assigns the mask, and
+            // when the birth gate ran before it the tongues on the glass ignored
+            // the birth and showed from the first frame. The tongues come in the
+            // back half of the birth (+0.45 on the body).
+            if (grow < 1) {
+                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH) + (bd < 0 ? 0.45 : 0);
+                m *= smooth(clamp01((grow * 1.15 - when) / 0.12));
             }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
@@ -315,7 +329,8 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const ny = f.y * P.scale + f.wy + t * P.drift + rp.dy; // + t: rising, like smoke off a flame
             // the corona: brighter the nearer the body - and it climbs the plume,
             // so the licks rise bright and taper dark toward their tips
-            const glow = P.glow.gain * Math.max(smooth(clamp01(1 - Math.max(0, bdR) / P.glow.reach)), 0.75 * lick * lick);
+            // (full on the body: the ragged distance can read as 'outside' there and dim a tongue)
+            const glow = P.glow.gain * Math.max(smooth(clamp01(1 - (onBody ? 0 : Math.max(0, bdR)) / P.glow.reach)), 0.75 * lick * lick);
             const n = field(nx, ny, P.ridge) * m * rp.density * (1 + glow * P.glow.mul) + (m - 0.5) * 0.1 + glow * P.glow.add;
 
             const col = cut(P.bands, n);
