@@ -494,19 +494,25 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
     const pointer = useRef(null);     // over the ball, in game pixels
     const art = useRef(null);
 
-    // The card's art, downsampled once to something the sphere can hold.
+    // The card's ILLUSTRATION, cropped out of the card and downsampled once to
+    // something the sphere can hold. The cards share a layout - numeral at the
+    // top, title and reading in the lower third, a frame round it all - and the
+    // artwork sits in the band between; the glass shows that band alone, big,
+    // with no type or frame in it.
     useEffect(() => {
         art.current = null;
         if (!card?.art) return undefined;
         const img = new Image();
         img.decoding = 'async';
         img.onload = () => {
-            const w = 44, h = Math.round(w * (img.naturalHeight / img.naturalWidth)) || 66;
+            const nw = img.naturalWidth, nh = img.naturalHeight;
+            const sx = nw * 0.06, sw = nw * 0.88, sy = nh * 0.13, sh = nh * 0.57;
+            const w = 80, h = Math.round(w * (sh / sw)) || 78;
             const c = document.createElement('canvas');
             c.width = w; c.height = h;
             const x = c.getContext('2d');
             x.imageSmoothingEnabled = false;
-            x.drawImage(img, 0, 0, w, h);
+            x.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
             art.current = c;
         };
         img.src = card.art;
@@ -666,16 +672,17 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
 
         function drawInside(cy, p, vis = 1) {
             if (art.current) {
-                let reveal = 0.55;
-                if (p) reveal = 0.55 + 0.45 * clamp01(1 - Math.hypot(p.x - CX, p.y - cy) / (R * 1.6));
+                let reveal = 0.82;
+                if (p) reveal = 0.82 + 0.18 * clamp01(1 - Math.hypot(p.x - CX, p.y - cy) / (R * 1.6));
                 const a = art.current;
-                const scale = (R * 2 * 1.15) / a.height;
+                // cover the glass: the crop's shorter side spans the sphere with a little to spare
+                const scale = (R * 2 * 1.08) / Math.min(a.width, a.height);
                 const w = a.width * scale, h = a.height * scale;
                 ctx.globalAlpha = reveal * vis;
                 ctx.drawImage(a, CX - w / 2, cy - h / 2, w, h);
                 ctx.globalAlpha = vis;
-                const g = ctx.createRadialGradient(CX, cy, R * 0.45, CX, cy, R);
-                g.addColorStop(0, 'rgba(8,8,8,0)'); g.addColorStop(1, 'rgba(8,8,8,0.9)');
+                const g = ctx.createRadialGradient(CX, cy, R * 0.6, CX, cy, R);
+                g.addColorStop(0, 'rgba(8,8,8,0)'); g.addColorStop(1, 'rgba(8,8,8,0.8)');
                 ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
             } else {
                 const now = performance.now();
