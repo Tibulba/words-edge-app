@@ -91,7 +91,7 @@ export function dealArcana(stats, before) {
         ['towel', () => s.outOnMultiplier >= 25],
     ];
     // Every card the run earned, in the order above. A run that hits several
-    // triggers draws several cards; the end screen pages through them. Only
+    // triggers unlocks several cards; the end screen pages through them. Only
     // when nothing fires does it fall back to the Deadline.
     const hits = rules.filter(([, test]) => test()).map(([id]) => byId(id));
     return hits.length ? hits : [byId('deadline')];

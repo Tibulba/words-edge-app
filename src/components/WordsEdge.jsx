@@ -113,7 +113,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             const dealt = dealArcana(stats, stats.before);
             setOwned(recordRun(stats, dealt));
             setArcana(dealt);
-            // open the stage on the first card this run drew
+            // open the stage on the first card this run unlocked
             setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
         }
     }, []);
@@ -275,9 +275,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 </p>
 
                 {/* The stage: the whole arcana, paged with the triangles, opening on the
-                    first card this run drew; the run's draws are marked, and Share is
+                    first card this run unlocked; the run's unlocks are marked, and Share is
                     offered for cards you own. Shared with Your Arcana (ArcanaStage). */}
-                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} drawn={arcana} share className="mt-8" />}
+                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} share className="mt-8" />}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">

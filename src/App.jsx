@@ -107,7 +107,7 @@ export default function App() {
                         </div>
                         <p className="font-heading text-base leading-relaxed text-textPrimary">
                             You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep.
-                            Skip if you are stuck; it costs more the further you get. When your points run out, the run ends and you draw your cards.
+                            Skip if you are stuck; it costs more the further you get. When your points run out, the run ends and you unlock your cards.
                         </p>
                     </div>
                 </div>
@@ -194,7 +194,7 @@ function About() {
     return (
         <div className="pt-6 font-heading text-base leading-relaxed text-textPrimary">
             <h2 className="text-2xl font-bold tracking-tight">About</h2>
-            <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you draw one card of the arcana for how it went.</p>
+            <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you unlock cards of the arcana for how it went.</p>
             <p className="mt-4">It is free, with no ads and no account. Your collection lives on this device.</p>
             <p className="mt-4">The dictionary is thin in places. When you know a word fits and the game disagrees, say so: <em>I don't care, I'm right</em> is a real button.</p>
             <p className="mt-4 text-textSecondary">Made by Slayer.studio.</p>

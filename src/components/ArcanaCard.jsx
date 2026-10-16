@@ -123,7 +123,7 @@ function Describe({ card, got, count }) {
             <div className="font-data text-[11px] uppercase tracking-[0.2em] text-accent">{card.numeral} · {card.name}</div>
             {got && <p className="mt-2 font-heading text-base leading-relaxed text-textPrimary">{card.reading}</p>}
             <p className={`${got ? 'mt-3' : 'mt-2'} font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary`}>
-                {got ? card.earn : `Not yet · ${card.earn}`}{got && count > 1 ? ` · drawn ${count} times` : ''}
+                {got ? card.earn : `Not yet · ${card.earn}`}{got && count > 1 ? ` · earned ${count} times` : ''}
             </p>
         </>
     );
@@ -162,15 +162,15 @@ function Describe({ card, got, count }) {
 /*
  * The stage: one card of the whole arcana, with triangles to page through all
  * of it (wrapping), a numeral and position beneath, and a ? for its words.
- * Used at the end of a run (with the run's draws marked, and Share) and on
+ * Used at the end of a run (with the run's unlocks marked, and Share) and on
  * the Your Arcana screen. Cards not yet earned show as a pixelated tease.
  */
-export function ArcanaStage({ owned, stage, setStage, drawn = [], share = false, className = '' }) {
+export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = false, className = '' }) {
     const shown = ARCANA[stage];
     const got = !!owned[shown.id];
-    const isDrawn = drawn.some((a) => a.id === shown.id);
+    const isUnlocked = unlocked.some((a) => a.id === shown.id);
     const step = (d) => setStage((i) => (i + d + ARCANA.length) % ARCANA.length);
-    const label = isDrawn ? (drawn.length > 1 ? `You drew ${drawn.length} cards` : 'You drew') : got ? '' : 'Not yet';
+    const label = isUnlocked ? (unlocked.length > 1 ? `You unlocked ${unlocked.length} cards` : 'You unlocked') : got ? '' : 'Not yet';
     // The card owns its width; the triangles don't take any. On a phone they
     // float over the card's edges (a 335px body can't fit a card and two
     // buttons side by side without shrinking the card), and from sm: they
@@ -178,7 +178,7 @@ export function ArcanaStage({ owned, stage, setStage, drawn = [], share = false,
     const tri = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center justify-center bg-background/70 text-textSecondary transition-colors hover:text-accent sm:w-11 sm:bg-transparent';
     return (
         <div className={`text-center ${className}`}>
-            <p className={`min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] ${isDrawn ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
+            <p className={`min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] ${isUnlocked ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
             <div className="relative mx-auto mt-4 w-[min(300px,80vw)] sm:w-[380px]">
                 <div key={shown.id} className="glitch-in relative">
                     <ArcanaCard card={shown} locked={!got} />
