@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
@@ -41,6 +41,7 @@ export default function App() {
 
     const h = history(); const have = Object.keys(collection()).length;
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
+    const playRef = useRef(null); // the haze's floor: it is gone by the top of Play
     return (
         <div className="we-shell">
             <div className="we-body">
@@ -48,7 +49,7 @@ export default function App() {
                 {/* the crystal ball: your last card through the glass, or potential */}
                 {/* the base dissolves toward its bottom; the wordmark is pulled up into
                     that fade so the type rises out of it rather than sitting on a shelf */}
-                <CrystalBall card={lastUnlocked()} className="-mb-6" />
+                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="-mb-6" />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it.
                     z-2: the ball's canvas (z-1) overlaps the top of the mark by the -mb-6, and
                     the mark must sit ON the base's fade, not under the fumes */}
@@ -60,7 +61,7 @@ export default function App() {
             </div>
 
             <div className="mt-10 flex flex-col gap-3">
-                <Btn primary onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
+                <Btn primary ref={playRef} onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
                     <Btn onClick={() => go('collection')}>
                         <span className="inline-flex items-center justify-center gap-3">

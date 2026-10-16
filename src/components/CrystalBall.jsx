@@ -83,6 +83,7 @@ const FRONT = {
 const BACKDROP = {
     maxWidth: 1080, fps: 12,
     ambient: 0.32, focusGain: 0.7, focusRadius: 0.5,
+    floorFadePx: 160, // the haze is gone by the floor (the Play button's top), fading in over this
     scale: 0.07,
     flow: { turn: Math.PI * 2 / 90000, wScale: 0.022, wSpeed: 0.00006, wAmp: 1.3 },
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
@@ -198,7 +199,7 @@ function renderCloud(buf, P, t, p) {
 // centre and radius in cell units; `p` the pointer in cell units or null;
 // `k` is the cell's size relative to the 5px reference, so noise sampled at
 // (x * k, y * k) has the same grain in screen pixels on every screen.
-function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k) {
+function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor) {
     const z = buf.data;
     const P = BACKDROP, Wd = P.wind;
     // the field turns about the ball (or, before the ball is measured, a point
@@ -224,6 +225,9 @@ function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k) {
             const ex = smooth(clamp01(Math.min(x, cols - 1 - x) / (cols * 0.18)));
             const ey = smooth(clamp01(Math.min(y, rows - 1 - y) / (rows * 0.12)));
             m *= ex * ey;
+            // ... and it stops at the floor: nothing below the Play button, a
+            // fade above it. The home screen is the ball's; the buttons are not.
+            if (floor) m *= smooth(clamp01((floor.y - y) / floor.fade));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             // the hand's wind: displaced along the stroke and curled across it
@@ -303,7 +307,7 @@ function drawBase(ctx) {
     ctx.globalCompositeOperation = 'source-over';
 }
 
-export default function CrystalBall({ card = null, className = '' }) {
+export default function CrystalBall({ card = null, className = '', floorRef = null }) {
     const ballRef = useRef(null);
     const bgRef = useRef(null);
     const pointer = useRef(null);     // over the ball, in game pixels
@@ -411,7 +415,10 @@ export default function CrystalBall({ card = null, className = '' }) {
             canvas.dataset.focus = f ? `${f.x.toFixed(1)},${f.y.toFixed(1)},${f.r.toFixed(1)}` : 'none';
             const t0 = performance.now();
             settle();
-            renderBackdrop(buf, cols, rows, t, f, wind, frame, cellPx / 5);
+            const fl = floorRef?.current?.getBoundingClientRect();
+            const floor = fl && fl.height ? { y: fl.top / cellPx, fade: BACKDROP.floorFadePx / cellPx } : null;
+            canvas.dataset.floor = floor ? floor.y.toFixed(1) : 'none';
+            renderBackdrop(buf, cols, rows, t, f, wind, frame, cellPx / 5, floor);
             ctx.putImageData(buf, 0, 0);
             canvas.dataset.ms = (performance.now() - t0).toFixed(1); // render cost, readable from devtools
             let wmax = 0; for (let n = 0; n < wind.wx.length; n++) { const m = Math.hypot(wind.wx[n], wind.wy[n]); if (m > wmax) wmax = m; }
