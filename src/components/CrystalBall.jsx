@@ -38,17 +38,25 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
 // The ball's two clouds. `inside` is how much falls across the glass - kept
 // low on both now the backdrop carries the atmosphere; the glass should read.
+//
+// Motion, everywhere: the field is turned slowly about the sphere and then
+// domain-warped by two slow noises (`flow`), so tendrils curl and writhe in
+// place and the whole cloud circles the ball - incense in a still room, the
+// shadow man's smoke - rather than a texture scrolling upward. The ball's
+// clouds keep a trace of rise (`drift`); the backdrop none.
 const BACK = {
-    reach: 90, below: 0.35, inside: 0.3, scale: 0.034, drift: 0.00022, swirl: 0.10, phase: 0,
+    reach: 90, below: 0.35, inside: 0.3, scale: 0.034, drift: 0.00007, phase: 0,
+    flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
     bands: [[0.6, RED], [0.44, BLOOD], [0.31, DEEP]],
-    repel: 0.5,
+    repel: 0.35,
 };
 const FRONT = {
-    reach: 76, below: 0.9, inside: 0.9, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
+    reach: 76, below: 0.9, inside: 0.9, scale: 0.05, drift: 0.00013, phase: 17.3,
+    flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
     bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
-    repel: 1.0,
+    repel: 0.6,
 };
 
 // The screen-wide backdrop. `ambient` is haze everywhere; `focusGain` is how
@@ -66,13 +74,30 @@ const FRONT = {
 // haze's grain is the same size on every screen; only the pixel changes.
 // The band is at most `maxWidth` wide, centred: on a wide monitor the haze
 // is a column round the ball, not weather across the whole desk.
+//
+// The pointer is a hand in the smoke, not an eraser: it pushes a WIND into a
+// coarse grid (`wind`) that the field is displaced by, and that decays and
+// spreads over a second or so, so a stroke leaves a wake that curls and
+// settles. The old repel - a disc of nothing under the cursor - read as
+// covering the haze, not touching it.
 const BACKDROP = {
     maxWidth: 1080, fps: 12,
-    ambient: 0.4, focusGain: 0.7, focusRadius: 0.5,
-    scale: 0.07, drift: 0.00012, swirl: 0.08,
+    ambient: 0.32, focusGain: 0.7, focusRadius: 0.5,
+    scale: 0.07,
+    flow: { turn: Math.PI * 2 / 90000, wScale: 0.022, wSpeed: 0.00006, wAmp: 1.3 },
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
     bands: [[0.7, RED], [0.56, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
-    repel: 0.75, repelPx: 170, // the pointer parts the haze over this radius, in screen px
+    wind: {
+        G: 8,           // grid cell, in backdrop cells (~16 screen px)
+        radiusPx: 150,  // how wide a stroke's push lands, in screen px
+        gain: 0.12,     // pointer cells-per-event -> wind units
+        max: 3.5,       // wind magnitude cap
+        decay: 0.9,     // per frame at `fps`: e-fold in ~0.8s
+        diffuse: 0.14,  // per frame, to the four neighbours: the wake spreads
+        push: 0.8,      // wind -> noise-space displacement, along the stroke
+        swirl: 0.5,     // ... and across it, so the smoke curls round the hand
+        thin: 0.2,      // a strong push also thins the smoke a little
+    },
 };
 
 // ── Noise ───────────────────────────────────────────────────────────────────
@@ -105,6 +130,28 @@ function repel(x, y, p, radius, strength) {
     return { dx: px * k * 0.08, dy: py * k * 0.08, density: 1 - v * 0.7 };
 }
 
+// Where the field is sampled for a point (sx, sy): turned about (cx, cy) by
+// the frame's rotation (c, s), then domain-warped by two slow noises. Returns
+// the turned point and the warp; the caller adds its own scale and extras.
+function flow(sx, sy, t, F, c, s, cx, cy) {
+    const dx = sx - cx, dy = sy - cy;
+    const rx = cx + dx * c - dy * s, ry = cy + dx * s + dy * c;
+    const qx = noise(rx * F.wScale + t * F.wSpeed, ry * F.wScale + 3.1 - t * F.wSpeed * 0.7);
+    const qy = noise(rx * F.wScale + 7.9 - t * F.wSpeed * 0.8, ry * F.wScale + 1.7 + t * F.wSpeed);
+    return { x: rx, y: ry, wx: (qx - 0.5) * F.wAmp, wy: (qy - 0.5) * F.wAmp };
+}
+
+// The wind grid's value at a backdrop cell, bilinear.
+function windAt(w, x, y) {
+    const gx = x / w.G - 0.5, gy = y / w.G - 0.5;
+    const x0 = Math.max(0, Math.min(w.gw - 1, Math.floor(gx))), y0 = Math.max(0, Math.min(w.gh - 1, Math.floor(gy)));
+    const x1 = Math.min(w.gw - 1, x0 + 1), y1 = Math.min(w.gh - 1, y0 + 1);
+    const u = clamp01(gx - x0), v = clamp01(gy - y0);
+    const i00 = y0 * w.gw + x0, i10 = y0 * w.gw + x1, i01 = y1 * w.gw + x0, i11 = y1 * w.gw + x1;
+    const a = (1 - u) * (1 - v), b = u * (1 - v), cc = (1 - u) * v, d = u * v;
+    return { x: w.wx[i00] * a + w.wx[i10] * b + w.wx[i01] * cc + w.wx[i11] * d, y: w.wy[i00] * a + w.wy[i10] * b + w.wy[i01] * cc + w.wy[i11] * d };
+}
+
 function cut(bands, n) {
     for (const [c, col] of bands) if (n > c) return col;
     return null;
@@ -114,6 +161,7 @@ function cut(bands, n) {
 // mapped to game pixels so the mask and the pointer agree on the sphere.
 function renderCloud(buf, P, t, p) {
     const z = buf.data;
+    const a = t * P.flow.turn, c = Math.cos(a), s = Math.sin(a);
     for (let fy = 0; fy < FH; fy++) {
         for (let fx = 0; fx < FW; fx++) {
             const i = (fy * FW + fx) * 4;
@@ -131,9 +179,10 @@ function renderCloud(buf, P, t, p) {
             if (onGlass) m *= P.inside * smooth(clamp01((lobe - 0.5) / 0.25));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
-            const rp = repel(x, y, p, 52, P.repel);
-            const nx = x * P.scale + P.phase + P.swirl * Math.sin(t * 0.0007 + y * 0.07) + rp.dx;
-            const ny = y * P.scale - t * P.drift + rp.dy;
+            const rp = repel(x, y, p, 44, P.repel);
+            const f = flow(x, y, t, P.flow, c, s, CX, CY);
+            const nx = f.x * P.scale + P.phase + f.wx + rp.dx;
+            const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
             const n = fbm(nx, ny) * m * rp.density + (m - 0.5) * 0.1;
 
             const col = cut(P.bands, n);
@@ -149,16 +198,20 @@ function renderCloud(buf, P, t, p) {
 // centre and radius in cell units; `p` the pointer in cell units or null;
 // `k` is the cell's size relative to the 5px reference, so noise sampled at
 // (x * k, y * k) has the same grain in screen pixels on every screen.
-function renderBackdrop(buf, cols, rows, t, focus, p, frame, k) {
+function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k) {
     const z = buf.data;
-    const P = BACKDROP;
-    const repelR = P.repelPx / (5 * k);
+    const P = BACKDROP, Wd = P.wind;
+    // the field turns about the ball (or, before the ball is measured, a point
+    // a third of the way down the band)
+    const a = t * P.flow.turn, c = Math.cos(a), s = Math.sin(a);
+    const cx = (focus ? focus.x : cols / 2) * k, cy = (focus ? focus.y : rows * 0.3) * k;
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
             const i = (y * cols + x) * 4;
             const sx = x * k, sy = y * k; // in reference cells (5 screen px)
             const fd = focus ? Math.hypot(x - focus.x, y - focus.y) / focus.r : 2;
-            const lobe = noise(sx * P.lobe.scale + 1.3 + t * P.lobe.speed, sy * P.lobe.scale - t * P.lobe.speed * 1.4);
+            const f = flow(sx, sy, t, P.flow, c, s, cx, cy);
+            const lobe = noise(f.x * P.lobe.scale + 1.3 + t * P.lobe.speed, f.y * P.lobe.scale - t * P.lobe.speed * 1.4);
             // Ambient haze is shaped by the lobes and thins a little toward the
             // foot of the screen; the focus is ADDED after, so a lobe trough at
             // the ball can't cancel the concentration there (it did: a far
@@ -173,9 +226,12 @@ function renderBackdrop(buf, cols, rows, t, focus, p, frame, k) {
             m *= ex * ey;
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
-            const rp = repel(x, y, p, repelR, P.repel);
-            const nx = sx * P.scale + P.swirl * Math.sin(t * 0.0005 + sy * 0.05) + rp.dx;
-            const ny = sy * P.scale - t * P.drift + rp.dy;
+            // the hand's wind: displaced along the stroke and curled across it
+            const w = windAt(wind, x, y);
+            const wm = Math.hypot(w.x, w.y);
+            const nx = f.x * P.scale + f.wx + w.x * Wd.push - w.y * Wd.swirl;
+            const ny = f.y * P.scale + f.wy + w.y * Wd.push + w.x * Wd.swirl;
+            const rp = { density: 1 - clamp01(wm / Wd.max) * Wd.thin };
             // Additive, not multiplied: the mask shifts the whole field up or down.
             // Faint regions (m ~ 0.3) still put about half their cells into the
             // lowest band; the ball's focus lifts the field into the brighter
@@ -281,7 +337,42 @@ export default function CrystalBall({ card = null, className = '' }) {
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         let cols = 0, rows = 0, cellPx = 2, left = 0, buf = null, frame = 0, last = 0, raf = 0;
-        let bp = null; // pointer, in cell units
+        const Wd = BACKDROP.wind;
+        const wind = { G: Wd.G, gw: 1, gh: 1, wx: new Float32Array(1), wy: new Float32Array(1) };
+        let prev = null; // last pointer position, in cell units
+
+        // A stroke lands its velocity on the grid round the pointer.
+        function blow(x, y, vx, vy) {
+            const r = Wd.radiusPx / (cellPx * Wd.G);
+            const gx = x / Wd.G, gy = y / Wd.G;
+            const x0 = Math.max(0, Math.floor(gx - r)), x1 = Math.min(wind.gw - 1, Math.ceil(gx + r));
+            const y0 = Math.max(0, Math.floor(gy - r)), y1 = Math.min(wind.gh - 1, Math.ceil(gy + r));
+            for (let j = y0; j <= y1; j++) {
+                for (let i = x0; i <= x1; i++) {
+                    const d = Math.hypot(i - gx, j - gy) / r;
+                    if (d >= 1) continue;
+                    const g = (1 - d) * (1 - d) * Wd.gain, n = j * wind.gw + i;
+                    let nx = wind.wx[n] + vx * g, ny = wind.wy[n] + vy * g;
+                    const mag = Math.hypot(nx, ny);
+                    if (mag > Wd.max) { nx *= Wd.max / mag; ny *= Wd.max / mag; }
+                    wind.wx[n] = nx; wind.wy[n] = ny;
+                }
+            }
+        }
+        // Each frame the wind dies down and spreads to its neighbours: the wake.
+        function settle() {
+            const { gw, gh, wx, wy } = wind;
+            const ox = Float32Array.from(wx), oy = Float32Array.from(wy);
+            const k0 = Wd.decay * (1 - Wd.diffuse), k1 = Wd.decay * Wd.diffuse / 4;
+            for (let j = 0; j < gh; j++) {
+                for (let i = 0; i < gw; i++) {
+                    const n = j * gw + i;
+                    const l = i > 0 ? n - 1 : n, rr = i < gw - 1 ? n + 1 : n, u = j > 0 ? n - gw : n, d = j < gh - 1 ? n + gw : n;
+                    wx[n] = ox[n] * k0 + (ox[l] + ox[rr] + ox[u] + ox[d]) * k1;
+                    wy[n] = oy[n] * k0 + (oy[l] + oy[rr] + oy[u] + oy[d]) * k1;
+                }
+            }
+        }
 
         function size() {
             const b = ballRef.current?.getBoundingClientRect();
@@ -296,6 +387,8 @@ export default function CrystalBall({ card = null, className = '' }) {
             canvas.style.height = `${rows * cellPx}px`;
             left = (window.innerWidth - cols * cellPx) / 2;
             buf = ctx.createImageData(cols, rows);
+            wind.gw = Math.ceil(cols / Wd.G); wind.gh = Math.ceil(rows / Wd.G);
+            wind.wx = new Float32Array(wind.gw * wind.gh); wind.wy = new Float32Array(wind.gw * wind.gh);
         }
 
         // Where the sphere is on screen right now, in cell units.
@@ -317,9 +410,12 @@ export default function CrystalBall({ card = null, className = '' }) {
             // where the renderer thinks the ball is, in cells - readable from devtools
             canvas.dataset.focus = f ? `${f.x.toFixed(1)},${f.y.toFixed(1)},${f.r.toFixed(1)}` : 'none';
             const t0 = performance.now();
-            renderBackdrop(buf, cols, rows, t, f, bp, frame, cellPx / 5);
+            settle();
+            renderBackdrop(buf, cols, rows, t, f, wind, frame, cellPx / 5);
             ctx.putImageData(buf, 0, 0);
             canvas.dataset.ms = (performance.now() - t0).toFixed(1); // render cost, readable from devtools
+            let wmax = 0; for (let n = 0; n < wind.wx.length; n++) { const m = Math.hypot(wind.wx[n], wind.wy[n]); if (m > wmax) wmax = m; }
+            canvas.dataset.wind = wmax.toFixed(2); // strongest wind on the grid
         }
         function loop(t) {
             if (t - last >= 1000 / BACKDROP.fps) { last = t; draw(t); }
@@ -329,8 +425,18 @@ export default function CrystalBall({ card = null, className = '' }) {
         const stop = () => { cancelAnimationFrame(raf); raf = 0; };
         const onVis = () => (document.hidden ? stop() : start());
         const onResize = () => { size(); draw(performance.now()); };
-        const onMove = (e) => { bp = { x: (e.clientX - left) / cellPx, y: e.clientY / cellPx }; };
-        const onLeave = () => { bp = null; };
+        const onMove = (e) => {
+            const x = (e.clientX - left) / cellPx, y = e.clientY / cellPx;
+            if (prev) {
+                // velocity in cells per event, capped so a flick doesn't tear the field
+                let vx = x - prev.x, vy = y - prev.y;
+                const v = Math.hypot(vx, vy), cap = 12;
+                if (v > cap) { vx *= cap / v; vy *= cap / v; }
+                if (v > 0.2) blow(x, y, vx, vy);
+            }
+            prev = { x, y };
+        };
+        const onLeave = () => { prev = null; };
 
         size();
         draw(performance.now());
