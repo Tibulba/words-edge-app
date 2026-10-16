@@ -483,6 +483,63 @@ export function checkWord(card, raw) {
     return { ok: true, overridable: false, message: '' };
 }
 
+// Fool's mode: the answer among decoys. One option is the card's own target;
+// the rest are two kinds of wrong, mixed - the right KIND of thing with the
+// wrong letter (another word from the card's category that fails the rule),
+// and the right LETTER on the wrong kind of thing (a word from another
+// category that passes the rule). Every decoy is confirmed wrong by checkWord,
+// so a word that happens to belong to both categories is never offered as a
+// trap. Shuffled with the run's rng, so a seeded run deals the same options.
+export function optionsFor(card, rng, n = 4) {
+    const target = card.target.toLowerCase().trim();
+    const seen = new Set([target]);
+    const usable = (w) => {
+        const c = w.toLowerCase().trim();
+        const len = clean(c).length;
+        return len >= 3 && len <= 11 && !c.includes('-') && !seen.has(c) && !checkWord(card, c)?.ok;
+    };
+    const pick = (list) => {
+        const fresh = list.filter(usable);
+        if (!fresh.length) return null;
+        const w = fresh[Math.floor(rng() * fresh.length)].toLowerCase().trim();
+        seen.add(w);
+        return w;
+    };
+    // Decoys should be words a player knows - "cerastes" is a snake, but as a
+    // decoy it is just noise - so each category's curated common list is
+    // preferred, and the whole pool is the fallback.
+    const everyday = (p) => {
+        const curated = commonWordsMap[p.val] || moreCommon[p.val];
+        const pool = targetPool(p);
+        if (!curated) return pool;
+        const common = pool.filter((w) => curated.includes(w.toLowerCase().trim()));
+        return common.length >= 6 ? common : pool;
+    };
+    const same = everyday(card.prompt);
+    const letter = card.letter.toLowerCase();
+    const others = PROMPTS.filter((p) => p.val !== card.prompt.val);
+    const tempting = [];
+    for (let tries = 0; tries < 8 && tempting.length < 60; tries++) {
+        const p = others[Math.floor(rng() * others.length)];
+        for (const w of everyday(p)) {
+            const c = w.toLowerCase().trim();
+            if (!c.includes(' ') && card.rule.check(c, letter)) tempting.push(c);
+        }
+    }
+    const decoys = [];
+    for (let k = 0; decoys.length < n - 1 && k < (n - 1) * 2; k++) {
+        const first = k % 2 === 0 ? tempting : same, second = k % 2 === 0 ? same : tempting;
+        const w = pick(first) ?? pick(second);
+        if (w) decoys.push(w);
+    }
+    const opts = [{ word: target, ok: true }, ...decoys.map((w) => ({ word: w, ok: false }))];
+    for (let i = opts.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [opts[i], opts[j]] = [opts[j], opts[i]];
+    }
+    return opts;
+}
+
 // Reveals the first half of the word, spaces and hyphens kept as landmarks.
 export function hintFor(word) {
     const chars = word.split('');

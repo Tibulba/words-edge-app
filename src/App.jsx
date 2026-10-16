@@ -38,12 +38,15 @@ export default function App() {
 
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
     if (screen === 'play') return <div className="we-shell"><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
+    // Fool's mode: no onRun - its scores never go to the board
+    if (screen === 'fools') return <div className="we-shell"><div className="we-body"><WordsEdge mode="fools" onExit={home} /></div></div>;
     if (screen === 'collection') return <div className="we-shell"><div className="we-body"><Collection onBack={home} /></div></div>;
     if (screen === 'about') return <div className="we-shell"><div className="we-body"><About onBack={home} /></div></div>;
     if (screen === 'board') return <div className="we-shell"><div className="we-body"><Leaderboard user={user} onBack={home} onSignIn={() => go('account')} /></div></div>;
     if (screen === 'account') return <div className="we-shell"><div className="we-body"><Account user={user} onBack={home} /></div></div>;
 
-    const h = history(); const have = Object.keys(collection()).length;
+    const h = history(); const owned = collection(); const have = Object.keys(owned).length;
+    const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         <div className="we-shell">
@@ -74,6 +77,17 @@ export default function App() {
                             <CardIcon />
                             Your arcana
                             <span className="text-textSecondary">{have}/{ARCANA.length}</span>
+                        </span>
+                    </Btn>
+                )}
+                {/* Fool's mode: pick the word from four. Shown once you have played;
+                    The Fool's Cap unlocks it, and the locked button says so. */}
+                {played && (
+                    <Btn onClick={() => go('fools')} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
+                        <span className="inline-flex items-center justify-center gap-3">
+                            <CapIcon />
+                            Fool's mode
+                            {!foolOwned && <span className="text-textSecondary">· The Fool's Cap unlocks it</span>}
                         </span>
                     </Btn>
                 )}
@@ -124,6 +138,18 @@ function PlayIcon() {
     rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
     return (
         <svg aria-hidden="true" viewBox="0 0 5 7" width="12" height="17" shapeRendering="crispEdges" className="text-accent">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
+    );
+}
+
+/* The Fool's Cap, in pixels: three points and a brim, on a 9 x 7 grid. */
+function CapIcon() {
+    const rows = ['#...#...#', '#...#...#', '##.###.##', '#########', '.#######.', '.#######.', '..#####..'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 9 7" width="18" height="14" shapeRendering="crispEdges" className="text-accent">
             {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
         </svg>
     );

@@ -98,10 +98,13 @@ export function dealArcana(stats, before) {
 }
 
 /* Record the run and the cards it earned. Returns the updated collection. */
-export function recordRun(stats, cards) {
+// `keepScore` false (Fool's mode): the run counts and its cards are earned,
+// but the score is not remembered - no best, and the caller sends nothing to
+// the board.
+export function recordRun(stats, cards, { keepScore = true } = {}) {
     const h = history();
     write(KEY_RUNS, h.runs + 1);
-    write(KEY_BEST, Math.max(h.best, stats.peak));
+    if (keepScore) write(KEY_BEST, Math.max(h.best, stats.peak));
     write(KEY_OVERRIDES, h.overrides + stats.overrides);
     const col = collection();
     for (const card of cards) col[card.id] = (col[card.id] || 0) + 1;
