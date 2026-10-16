@@ -39,11 +39,11 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // The ball's two clouds. `inside` is how much falls across the glass - kept
 // low on both now the backdrop carries the atmosphere; the glass should read.
 //
-// Motion, everywhere: the field is turned slowly about the sphere and then
+// Motion: the backdrop is turned very slowly about the sphere and then
 // domain-warped by two slow noises (`flow`), so tendrils curl and writhe in
-// place and the whole cloud circles the ball - incense in a still room, the
-// shadow man's smoke - rather than a texture scrolling upward. The ball's
-// clouds keep a trace of rise (`drift`); the backdrop none.
+// place - incense in a still room, the shadow man's smoke. The ball's own
+// clouds do NOT turn (a turn sends one side down): they only rise (`drift`)
+// and writhe. Smoke off a flame goes up.
 //
 // Shape: the hand of fate holding your destiny. Each cloud is a ring hugging
 // the rim (`grip.at` outside it, `grip.width` wide), fuller at the sides and
@@ -72,21 +72,21 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // it climbs, so with the tall lobes it tapers into wisps. And nothing below
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
-    reach: 96, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
+    reach: 96, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
     grip: { at: 12, width: 30, ring: 0.5, halo: 0.65, top: 0.85 },
     glow: { reach: 40, gain: 0.14 },
     plume: { height: 88, width: 34, gain: 0.8, taper: 0.55 },
-    flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
+    flow: { turn: 0, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.3, gain: 1.0, speed: 0.00008 },
     bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, inside: 0.85, lap: 20, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
+    reach: 70, inside: 0.85, lap: 20, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
     grip: { at: 6, width: 22, ring: 0.55, halo: 0.5, top: 0.8 },
     glow: { reach: 24, gain: 0.24 },
     plume: { height: 90, width: 22, gain: 0.7, taper: 0.55 },
-    flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
+    flow: { turn: 0, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.22, gain: 1.15, speed: 0.00014 },
     bands: [[0.8, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
@@ -265,7 +265,8 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // and nothing below the base: cut hard a few pixels under it
             if (y > BASE_BOTTOM - 8) m *= clamp01(1 - (y - BASE_BOTTOM + 8) / 12);
             // fingers: lobes stretched tall
-            const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
+            // sampled at y + t: a feature at a fixed value of the field sits at a smaller y as t grows - it RISES
+            const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 + t * P.lobe.speed * 1.6);
             const lf = P.lobe.floor + P.lobe.gain * lobe;
             m *= lf;
             // the birth, chunk by chunk
@@ -292,7 +293,7 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const rp = repel(x, y, p, 44, P.repel);
             const f = flow(x, y, t, P.flow, c, s, CX, CY);
             const nx = f.x * P.scale + P.phase + f.wx + rp.dx;
-            const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
+            const ny = f.y * P.scale + f.wy + t * P.drift + rp.dy; // + t: rising, like smoke off a flame
             // the corona: brighter the nearer the body - and it climbs the plume,
             // so the licks rise bright and taper dark toward their tips
             // (a little more on the body, so a lobe's chunk crosses the rim deeper than a sliver;
