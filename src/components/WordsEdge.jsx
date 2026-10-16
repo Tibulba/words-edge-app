@@ -50,7 +50,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [hintUsed, setHintUsed] = useState(false);
     const [shake, setShake] = useState(false);
     // The card the run earned (see game/arcana) and what this browser holds.
-    const [arcana, setArcana] = useState(null);
+    const [arcana, setArcana] = useState(null); // the cards this run earned, in order
+    const [arcIdx, setArcIdx] = useState(0);    // which of them is showing
     const [owned, setOwned] = useState({});
     // A card picked from the collection to look at in the dealt card's place
     // (null: the dealt card).
@@ -91,6 +92,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setScore(START_SCORE);
         setCleared(0);
         setArcana(null);
+        setArcIdx(0);
         setBrowsing(null);
         run.current = {
             peak: START_SCORE, cleared: 0, hints: 0, skips: 0, overrides: 0, maxMultiplier: 1,
@@ -113,6 +115,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             const dealt = dealArcana(stats, stats.before);
             setOwned(recordRun(stats, dealt));
             setArcana(dealt);
+            setArcIdx(0);
         }
     }, []);
 
@@ -190,8 +193,13 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         advance(10 * card.multiplier);
     };
 
+    // Skipping scales with the multiplier, so it bites in proportion to what a
+    // card is worth at this point in the run: -20 at 1x, -100 at 5x, -500 at
+    // 25x. A flat 20 was free money once the stakes went up.
+    const skipCost = () => SKIP_PENALTY * (card?.multiplier ?? 1);
     const skip = () => {
-        const next = score - SKIP_PENALTY;
+        const penalty = skipCost();
+        const next = score - penalty;
         if (run.current) run.current.skips += 1;
         if (next <= 0) {
             if (run.current) run.current.outOnMultiplier = card.multiplier;
@@ -202,7 +210,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setScore(next);
         const count = cleared;
         deal(count);
-        setMessage(`Skipped (−${SKIP_PENALTY})`);
+        setMessage(`Skipped (−${penalty})`);
     };
 
     // Walk away from the run: it ends like any other (the peak stands, a card
@@ -267,26 +275,47 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
                 </p>
 
-                {/* The run's card: one per run, by how it went (game/arcana).
-                    A card picked from the collection below takes its place. */}
-                {arcana && (
-                    <div className="mt-8">
-                        <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">
-                            {browsing ? 'From your arcana' : 'You drew'}
-                        </p>
-                        <div key={(browsing || arcana).id} className="glitch-in mx-auto mt-4 w-[min(300px,80vw)]">
-                            <ArcanaCard card={browsing || arcana} />
-                        </div>
-                        {browsing && (
-                            <p className="mt-4 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                                {browsing.earn}{owned[browsing.id] > 1 ? ` · drawn ${owned[browsing.id]} times` : ''}
+                {/* The run's cards: every trigger the run hit draws one (game/arcana),
+                    paged with the arrows. A card picked from the collection below
+                    takes the stage instead. */}
+                {arcana && (() => {
+                    const shown = browsing || arcana[arcIdx];
+                    const many = arcana.length > 1;
+                    const step = (d) => { setBrowsing(null); setArcIdx((i) => (i + d + arcana.length) % arcana.length); };
+                    return (
+                        <div className="mt-8">
+                            <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">
+                                {browsing ? 'From your arcana' : many ? `You drew ${arcana.length} cards` : 'You drew'}
                             </p>
-                        )}
-                    </div>
-                )}
+                            <div className="mx-auto mt-4 flex w-[min(360px,92vw)] items-center justify-center gap-3">
+                                {many && (
+                                    <button type="button" onClick={() => step(-1)} aria-label="Previous card"
+                                        className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">←</button>
+                                )}
+                                <div key={shown.id} className="glitch-in w-[min(300px,80vw)]">
+                                    <ArcanaCard card={shown} />
+                                </div>
+                                {many && (
+                                    <button type="button" onClick={() => step(1)} aria-label="Next card"
+                                        className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">→</button>
+                                )}
+                            </div>
+                            {many && !browsing && (
+                                <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                                    {arcIdx + 1} / {arcana.length}
+                                </p>
+                            )}
+                            {(browsing || many) && (
+                                <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                                    {shown.earn}{owned[shown.id] > 1 ? ` · drawn ${owned[shown.id]} times` : ''}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })()}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {arcana && <ShareArcana card={browsing || arcana} />}
+                    {arcana && <ShareArcana card={browsing || arcana[arcIdx]} />}
                     <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                         Again
                     </button>
@@ -302,8 +331,12 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
                 <ArcanaCollection
                     owned={owned}
-                    current={browsing || arcana}
-                    onSelect={(c) => setBrowsing(arcana && c.id === arcana.id ? null : c)}
+                    current={browsing || (arcana && arcana[arcIdx])}
+                    onSelect={(c) => {
+                        // one of this run's cards: page to it; anything else: browse it
+                        const i = arcana ? arcana.findIndex((a) => a.id === c.id) : -1;
+                        if (i >= 0) { setArcIdx(i); setBrowsing(null); } else setBrowsing(c);
+                    }}
                     className="mt-10 text-left"
                 />
             </div>
@@ -372,7 +405,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     onClick={skip}
                     className="flex-1 whitespace-nowrap border border-surfaceLight px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
                 >
-                    Skip −{SKIP_PENALTY}
+                    Skip −{skipCost()}
                 </button>
                 <button
                     onClick={takeHint}

@@ -476,7 +476,9 @@ export function checkWord(card, raw) {
         }
     }
     if (!inDictionary(card.prompt, word)) {
-        return { ok: false, overridable: true, message: `Not in our dictionary for "${card.prompt.label}"` };
+        // The game rules on it; it doesn't apologise for a gap. The override
+        // button is where the player gets to disagree.
+        return { ok: false, overridable: true, message: `Doesn't count as ${card.prompt.label}` };
     }
     return { ok: true, overridable: false, message: '' };
 }

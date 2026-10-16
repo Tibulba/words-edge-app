@@ -90,18 +90,21 @@ export function dealArcana(stats, before) {
         ['advocate', () => before.overrides === 0 && s.overrides >= 1],
         ['towel', () => s.outOnMultiplier >= 25],
     ];
-    const hit = rules.find(([, test]) => test());
-    return byId(hit ? hit[0] : 'deadline');
+    // Every card the run earned, in the order above. A run that hits several
+    // triggers draws several cards; the end screen pages through them. Only
+    // when nothing fires does it fall back to the Deadline.
+    const hits = rules.filter(([, test]) => test()).map(([id]) => byId(id));
+    return hits.length ? hits : [byId('deadline')];
 }
 
-/* Record the run and the card it earned. Returns the updated collection. */
-export function recordRun(stats, card) {
+/* Record the run and the cards it earned. Returns the updated collection. */
+export function recordRun(stats, cards) {
     const h = history();
     write(KEY_RUNS, h.runs + 1);
     write(KEY_BEST, Math.max(h.best, stats.peak));
     write(KEY_OVERRIDES, h.overrides + stats.overrides);
     const col = collection();
-    col[card.id] = (col[card.id] || 0) + 1;
+    for (const card of cards) col[card.id] = (col[card.id] || 0) + 1;
     write(KEY_COLLECTION, col);
     return col;
 }

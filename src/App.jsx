@@ -28,7 +28,9 @@ export default function App() {
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
     useEffect(() => {
         const onPop = () => setScreen('home');
-        window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
+        const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
+        window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); };
     }, []);
     const home = () => setScreen('home');
 
@@ -50,11 +52,6 @@ export default function App() {
                     <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-8 -top-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
                 </div>
                 <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
-                {how && (
-                    <p className="mt-4 font-heading text-base leading-relaxed text-textSecondary">
-                        You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep. Skip if you are stuck; it costs a little. When your points run out, the game ends and you draw a card.
-                    </p>
-                )}
             </div>
 
             <div className="mt-10 flex flex-col gap-3">
@@ -83,6 +80,27 @@ export default function App() {
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
             </div>
             </div>
+
+            {/* How to play: an overlay over the home screen, so opening it moves
+                nothing underneath. Backdrop, Escape or the ? again close it. */}
+            {how && (
+                <div
+                    className="fixed inset-0 z-20 flex items-center justify-center bg-background/90 p-6 backdrop-blur-sm"
+                    onMouseDown={(e) => e.target === e.currentTarget && setHow(false)}
+                    role="dialog" aria-modal="true" aria-label="How to play"
+                >
+                    <div className="glitch-in w-full max-w-sm border border-surfaceLight bg-background p-6">
+                        <div className="mb-3 flex items-center justify-between">
+                            <span className="font-data text-[11px] uppercase tracking-[0.2em] text-accent">How to play</span>
+                            <button type="button" onClick={() => setHow(false)} aria-label="Close" className="font-heading text-xl leading-none text-textSecondary hover:text-accent">✕</button>
+                        </div>
+                        <p className="font-heading text-base leading-relaxed text-textPrimary">
+                            You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep.
+                            Skip if you are stuck; it costs more the further you get. When your points run out, the run ends and you draw your cards.
+                        </p>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
