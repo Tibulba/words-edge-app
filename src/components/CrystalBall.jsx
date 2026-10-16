@@ -91,13 +91,18 @@ const BACKDROP = {
     wind: {
         G: 8,           // grid cell, in backdrop cells (~16 screen px)
         radiusPx: 150,  // how wide a stroke's push lands, in screen px
-        gain: 0.12,     // pointer cells-per-event -> wind units
-        max: 3.5,       // wind magnitude cap
-        decay: 0.9,     // per frame at `fps`: e-fold in ~0.8s
+        // Gentle on purpose. With gain 0.12 and a cap of 3.5 the wind saturated
+        // in three or four events and the full push landed at once - the field
+        // slid ~200px and read as a warp, not a hand. Now it builds over ~0.4s
+        // of movement, slides at most ~50px, lingers a little longer, and
+        // parts the smoke (thin) more than it slides it.
+        gain: 0.035,    // pointer cells-per-event -> wind units
+        max: 1.4,       // wind magnitude cap
+        decay: 0.92,    // per frame at `fps`: e-fold in ~1s
         diffuse: 0.14,  // per frame, to the four neighbours: the wake spreads
-        push: 0.8,      // wind -> noise-space displacement, along the stroke
-        swirl: 0.5,     // ... and across it, so the smoke curls round the hand
-        thin: 0.2,      // a strong push also thins the smoke a little
+        push: 0.5,      // wind -> noise-space displacement, along the stroke
+        swirl: 0.3,     // ... and across it, so the smoke curls round the hand
+        thin: 0.3,      // a push also parts the smoke
     },
 };
 
