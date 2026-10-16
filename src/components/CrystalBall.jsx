@@ -140,10 +140,19 @@ function renderBackdrop(buf, cols, rows, t, focus, p, frame) {
         for (let x = 0; x < cols; x++) {
             const i = (y * cols + x) * 4;
             const fd = focus ? Math.hypot(x - focus.x, y - focus.y) / focus.r : 2;
-            let m = P.ambient + P.focusGain * clamp01(1 - fd);
             const lobe = noise(x * P.lobe.scale + 1.3 + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.4);
-            m *= P.lobe.floor + P.lobe.gain * lobe;
-            m *= 0.7 + 0.3 * clamp01(1 - y / rows); // a little thinner toward the foot of the screen, never gone
+            // Ambient haze is shaped by the lobes and thins a little toward the
+            // foot of the screen; the focus is ADDED after, so a lobe trough at
+            // the ball can't cancel the concentration there (it did: a far
+            // lobe peak read brighter than the glass).
+            let m = P.ambient * (P.lobe.floor + P.lobe.gain * lobe) * (0.7 + 0.3 * clamp01(1 - y / rows));
+            m += P.focusGain * clamp01(1 - fd);
+            // Taper to nothing at the screen's edges - a soft border about 18% of
+            // the width at the sides, 12% of the height top and bottom - so the
+            // haze reads as weather in the room, not a texture cut by the frame.
+            const ex = smooth(clamp01(Math.min(x, cols - 1 - x) / (cols * 0.18)));
+            const ey = smooth(clamp01(Math.min(y, rows - 1 - y) / (rows * 0.12)));
+            m *= ex * ey;
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 10, P.repel);
@@ -427,11 +436,16 @@ export default function CrystalBall({ card = null, className = '' }) {
 
     return (
         <>
+            {/* Negative z: this canvas is a descendant of .we-body, which is a
+                stacking context, so its z-index resolves INSIDE that context. At
+                z-0 it painted over the body's static text (the tagline, the
+                footer); at -z-10 it paints beneath everything in the body, and
+                the body has no background of its own to hide it. */}
             <canvas
                 ref={bgRef}
                 data-layer="backdrop"
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+                className="pointer-events-none fixed inset-0 -z-10 h-full w-full"
                 style={{ imageRendering: 'pixelated' }}
             />
             <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>

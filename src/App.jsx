@@ -64,7 +64,7 @@ export default function App() {
                 <CrystalBall card={lastUnlocked()} className="-mb-6" />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it */}
                 <div className="relative mx-auto w-[360px] max-w-full">
-                    <WordsEdgeLogo className="h-auto w-full text-accent" />
+                    <WordsEdgeLogo className="wordmark-shadow h-auto w-full text-accent" />
                     <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-8 -top-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
                 </div>
                 <h1 className="mt-6 font-heading text-3xl font-bold tracking-tight"><span className="outline-text">Type fast.</span> Think faster.</h1>
