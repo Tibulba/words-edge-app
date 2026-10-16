@@ -27,13 +27,13 @@ const W = 192, H = 216;         // the ball canvas, in game pixels: 120 of sky a
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
 const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
-// The opening: the rest of the page glitches in first; at T_REVEAL the ball
-// glitches in WITH its stars (or card) fading up and its own fire beginning
-// round it (the fire's eased ramp shows its first strands ~1s later); only
-// once that fire is established does the room's haze fill in behind. App
-// gives the ball's wrapper a glitch-in delayed to T_REVEAL.
-const T_REVEAL = 600, T_INSIDE_MS = 900, T_FIRE = T_REVEAL, T_BACKDROP = T_FIRE + 2800;
-export const BALL_REVEAL_S = T_REVEAL / 1000;
+// The opening: the rest of the page glitches in; at T_FIRE the fire begins
+// round a glass that is not there yet, and the glass, its base and its stars
+// come up LIT BY IT - their alpha follows the fire's growth - so the flames
+// reveal the ball rather than the ball arriving on its own. From T_BACKDROP
+// the room's haze is lit outward from the ball, a rough-edged front spreading
+// from the centre over BACKDROP_MS, as the fire's light reaches it.
+const T_FIRE = 600, T_BACKDROP = T_FIRE + 1400, BACKDROP_MS = 4200;
 
 const VOID = [8, 8, 8];
 const DEEPER = [46, 9, 8];      // the backdrop's faintest band
@@ -364,9 +364,10 @@ function renderCloud(buf, P, t, p, grow = 1) {
 // centre and radius in cell units; `p` the pointer in cell units or null;
 // `k` is the cell's size relative to the 5px reference, so noise sampled at
 // (x * k, y * k) has the same grain in screen pixels on every screen.
-function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor) {
+function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor, reveal = 1) {
     const z = buf.data;
     const P = BACKDROP, Wd = P.wind;
+    const revealR = reveal * Math.hypot(cols, rows) * 0.8; // how far the fire's light has reached, in cells
     // the field turns about the ball (or, before the ball is measured, a point
     // a third of the way down the band)
     const a = t * P.flow.turn, c = Math.cos(a), s = Math.sin(a);
@@ -393,6 +394,14 @@ function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor) {
             // ... and it stops at the floor: nothing below the Play button, a
             // fade above it. The home screen is the ball's; the buttons are not.
             if (floor) m *= smooth(clamp01((floor.y - y) / floor.fade));
+            // lit outward from the ball: a front spreading from the centre, its edge
+            // roughened by the lobes and feathered, so the room comes up as the fire's
+            // light reaches it rather than fading up all at once
+            if (reveal < 1) {
+                const dist = focus ? Math.hypot(x - focus.x, y - focus.y) : Math.hypot(x - cols / 2, y - rows * 0.3);
+                const edge = revealR * (0.7 + 0.6 * lobe);
+                m *= smooth(clamp01((edge - dist) / (8 + revealR * 0.35)));
+            }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             // the hand's wind: displaced along the stroke and curled across it
@@ -507,6 +516,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
 
         let cols = 0, rows = 0, cellPx = 2, left = 0, buf = null, frame = 0, last = 0, raf = 0;
         const Wd = BACKDROP.wind;
+        const born = performance.now();
         const wind = { G: Wd.G, gw: 1, gh: 1, wx: new Float32Array(1), wy: new Float32Array(1) };
         let prev = null; // last pointer position, in cell units
 
@@ -583,7 +593,10 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             const fl = floorRef?.current?.getBoundingClientRect();
             const floor = fl && fl.height ? { y: fl.top / cellPx, fade: BACKDROP.floorFadePx / cellPx } : null;
             canvas.dataset.floor = floor ? floor.y.toFixed(1) : 'none';
-            renderBackdrop(buf, cols, rows, t, f, wind, frame, cellPx / 5, floor);
+            const u = still ? 1 : clamp01((t - born - T_BACKDROP) / BACKDROP_MS);
+            const reveal = 1 - (1 - u) * (1 - u); // ease out: quick at the centre, slow at the edges
+            canvas.dataset.reveal = reveal.toFixed(2);
+            renderBackdrop(buf, cols, rows, t, f, wind, frame, cellPx / 5, floor, reveal);
             ctx.putImageData(buf, 0, 0);
             canvas.dataset.ms = (performance.now() - t0).toFixed(1); // render cost, readable from devtools
             let wmax = 0; for (let n = 0; n < wind.wx.length; n++) { const m = Math.hypot(wind.wx[n], wind.wy[n]); if (m > wmax) wmax = m; }
@@ -613,10 +626,6 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         size();
         draw(performance.now());
         if (still) { window.addEventListener('resize', onResize); return () => window.removeEventListener('resize', onResize); }
-        // the room fills behind the birth: the backdrop fades in once the smoke
-        // has begun. A Web Animation, not a CSS transition: a transition set and
-        // started in one effect never ran under StrictMode's double invocation.
-        const fade = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3600, delay: T_BACKDROP, easing: 'ease', fill: 'both' });
         start();
         window.addEventListener('resize', onResize);
         window.addEventListener('pointermove', onMove, { passive: true });
@@ -624,7 +633,6 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         document.addEventListener('visibilitychange', onVis);
         return () => {
             stop();
-            fade.cancel();
             window.removeEventListener('resize', onResize);
             window.removeEventListener('pointermove', onMove);
             document.removeEventListener('pointerleave', onLeave);
@@ -647,7 +655,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
         // The ball starts clean; over BIRTH_MS the smoke comes out round it.
-        const BIRTH_MS = 6500, HOLD_MS = T_FIRE, born = performance.now(); // a clean beat, the glass, then the smoke - slowly
+        const BIRTH_MS = 6500, HOLD_MS = T_FIRE, born = performance.now(); // a clean beat, then the fire - slowly - and the glass lit by it
 
         function drawInside(cy, p, vis = 1) {
             if (art.current) {
@@ -697,13 +705,17 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             ctx.clearRect(0, 0, W, H);
             ctx.drawImage(back.c, 0, 0, W, H);
 
+            // The glass, its base and what is inside come up lit by the fire: their
+            // alpha follows the fire's growth over its first half.
+            const lit = still ? 1 : smooth(clamp01((grow - 0.02) / 0.5));
+            const vis = lit;
+            canvas.dataset.vis = vis.toFixed(2);
+            ctx.globalAlpha = lit;
             ctx.drawImage(baseLayer, 0, 0);
             ctx.save();
             ctx.beginPath(); ctx.arc(CX, cy, R, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = rgb(VOID); ctx.fillRect(0, 0, W, H);
-            const vis = still ? 1 : smooth(clamp01((t - born - T_REVEAL) / T_INSIDE_MS));
-            canvas.dataset.vis = vis.toFixed(2);
-            ctx.globalAlpha = vis; drawInside(cy, p, vis); ctx.globalAlpha = 1;
+            drawInside(cy, p, vis); ctx.globalAlpha = lit;
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, 0, W, H);
@@ -722,10 +734,11 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             ctx.beginPath(); ctx.arc(CX, cy, R - 5, Math.PI * 0.08, Math.PI * 0.3); ctx.stroke();
             ctx.globalAlpha = 0.1 * vis; ctx.strokeStyle = rgb(RED); ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(CX, cy, R - 6, Math.PI * 0.62, Math.PI * 0.86); ctx.stroke();
-            ctx.globalAlpha = 1;
+            ctx.globalAlpha = lit;
             ctx.restore();
             ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(CX, cy, R - 0.5, 0, Math.PI * 2); ctx.stroke();
+            ctx.globalAlpha = 1;
 
             renderCloud(front.buf, FRONT, t, p, grow);
             front.x.putImageData(front.buf, 0, 0);

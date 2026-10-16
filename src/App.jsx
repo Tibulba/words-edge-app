@@ -3,7 +3,7 @@ import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history, lastUnlocked } from './game/arcana';
-import CrystalBall, { BALL_REVEAL_S } from './components/CrystalBall';
+import CrystalBall from './components/CrystalBall';
 import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
@@ -46,13 +46,13 @@ export default function App() {
         <div className="we-shell">
             <div className="we-body">
             {/* The page glitches in, piece by piece - the mark, the line, the
-                buttons, the small type - the same entrance the cards use; the ball
-                comes last, on the beat its stars and its fire come up. */}
+                buttons, the small type - the same entrance the cards use. The ball
+                does not glitch: its own fire reveals it. */}
             <div className="text-center">
                 {/* the crystal ball: your last card through the glass, or potential */}
                 {/* the base dissolves toward its bottom; the wordmark is pulled up into
                     that fade so the type rises out of it rather than sitting on a shelf */}
-                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="glitch-in -mb-6" style={{ animationDelay: `${BALL_REVEAL_S}s` }} />
+                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="-mb-6" />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it.
                     z-2: the ball's canvas (z-1) overlaps the top of the mark by the -mb-6, and
                     the mark must sit ON the base's fade, not under the fumes */}
