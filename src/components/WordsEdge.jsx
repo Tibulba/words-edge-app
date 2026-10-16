@@ -34,8 +34,8 @@ function Rule({ label, value, accent = false }) {
 // unlocked by The Fool's Cap: the answer is among four options and you pick
 // it. A wrong pick costs what a skip costs and strikes that option; the card
 // stays, still bleeding. Hint strikes two wrong options for half the value.
-// Fool's runs count for your arcana, but the score is not kept: no best, nothing
-// to the board.
+// Fool's runs keep no score (no best, nothing to the board) and their only card
+// reward is The Fool's Cap itself, earned again.
 export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type' }) {
     const compact = false; const notice = null;
     const fools = mode === 'fools';
@@ -121,7 +121,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // Bled out on a card rather than skipped off one: same thing to
             // the triggers.
             if (!stats.outOnMultiplier && cardRef.current) stats.outOnMultiplier = cardRef.current.multiplier;
-            const dealt = dealArcana(stats, stats.before);
+            // Fool's mode has one reward only: the cap that opened it, earned again.
+            const dealt = fools ? [ARCANA.find((c) => c.id === 'fools-cap')] : dealArcana(stats, stats.before);
             setOwned(recordRun(stats, dealt, { keepScore: !fools }));
             setArcana(dealt);
             // open the stage on the first card this run unlocked
