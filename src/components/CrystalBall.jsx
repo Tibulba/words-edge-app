@@ -44,15 +44,24 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // place and the whole cloud circles the ball - incense in a still room, the
 // shadow man's smoke - rather than a texture scrolling upward. The ball's
 // clouds keep a trace of rise (`drift`); the backdrop none.
+//
+// Shape: the hand of fate holding your destiny. Each cloud is a ring hugging
+// the rim (`grip.at` outside it, `grip.width` wide), fuller at the sides and
+// below than above (`grip.top` is what the top keeps), with a softer halo
+// further out; the lobes are stretched tall so they read as fingers rising
+// round the glass. Across the glass almost never: only where a lobe is
+// strongest (`gate`), and only the bright bands.
 const BACK = {
-    reach: 90, below: 0.35, inside: 0.3, scale: 0.034, drift: 0.00007, phase: 0,
+    reach: 96, below: 0.3, inside: 0.3, gate: 0.9, scale: 0.034, drift: 0.00007, phase: 0,
+    grip: { at: 12, width: 26, halo: 0.9, top: 0.55 },
     flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
     bands: [[0.6, RED], [0.44, BLOOD], [0.31, DEEP]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 76, below: 0.9, inside: 0.9, scale: 0.05, drift: 0.00013, phase: 17.3,
+    reach: 70, below: 0.9, inside: 0.6, gate: 0.72, scale: 0.05, drift: 0.00013, phase: 17.3,
+    grip: { at: 4, width: 15, halo: 0.6, top: 0.3 },
     flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
     bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
@@ -175,15 +184,24 @@ function renderCloud(buf, P, t, p) {
             const x = fx, y = fy;
             const d = Math.hypot(x - CX, y - CY);
 
-            let m = clamp01((R + P.reach - d) / P.reach);
-            if (y > CY + 10) m *= clamp01(1 - ((y - CY - 10) / (R + 40)) * P.below);
-            const lobe = noise(x * P.lobe.scale + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.6);
+            // the grip: a ring round the rim, and a softer halo beyond it
+            const g = P.grip;
+            const ring = Math.exp(-((d - (R + g.at)) ** 2) / (2 * g.width * g.width));
+            const halo = clamp01((R + P.reach - d) / P.reach) * g.halo;
+            let m = Math.max(ring, halo);
+            // fuller at the sides and below: the top keeps `grip.top` of it
+            const upness = clamp01(-(y - CY) / (d || 1)); // 1 straight above, 0 level or below
+            m *= g.top + (1 - g.top) * (1 - smooth(upness));
+            // and it lets go below the base, so the wordmark stays clear
+            if (y > CY + R + 8) m *= clamp01(1 - ((y - CY - R - 8) / 34) * P.below);
+            // fingers: lobes stretched tall
+            const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
             m *= P.lobe.floor + P.lobe.gain * lobe;
-            // Across the glass only where a lobe is strong: whole wisps, not a
-            // thin scatter. Thinning every cell by `inside` left dim dust over
-            // the sphere that read as faded.
+            // Across the glass almost never: only a finger's tip where a lobe
+            // peaks. Thin dust over the sphere read as faded; frequent wisps
+            // hid the card.
             const onGlass = d < R;
-            if (onGlass) m *= P.inside * smooth(clamp01((lobe - 0.5) / 0.25));
+            if (onGlass) m *= P.inside * smooth(clamp01((lobe - P.gate) / 0.15));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 44, P.repel);
