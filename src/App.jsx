@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
-import { ARCANA, collection, history } from './game/arcana';
+import { ARCANA, collection, history, lastUnlocked } from './game/arcana';
+import CrystalBall from './components/CrystalBall';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
@@ -57,6 +58,8 @@ export default function App() {
         <div className="we-shell">
             <div className="we-body">
             <div className="text-center">
+                {/* the crystal ball: your last card through the glass, or potential */}
+                <CrystalBall card={lastUnlocked()} className="mb-6" />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it */}
                 <div className="relative mx-auto w-[360px] max-w-full">
                     <WordsEdgeLogo className="h-auto w-full text-accent" />
