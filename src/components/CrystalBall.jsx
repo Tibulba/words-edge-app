@@ -62,22 +62,33 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // and go dark further out, where the tall lobes become licks. The body is the
 // sphere AND its base (`bodyDist`): the cloud laps either edge by `lap` and
 // is gone inside; the base is held, not buried.
+//
+// Depth is three tonal tiers, darkest furthest back: the backdrop never
+// brighter than BLOOD, the back cloud never brighter than BLOOD either but
+// denser and nearer, the front cloud carrying RED and BONE. When all three
+// shared the same palette they read as one layer.
+//
+// A plume rises off the top of the glass (`plume`): a column that narrows as
+// it climbs, so with the tall lobes it tapers into wisps. And nothing below
+// the base: the cloud is cut hard a few pixels under it.
 const BACK = {
-    reach: 96, below: 0.3, inside: 0.5, lap: 14, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.7 },
+    reach: 96, inside: 0.5, lap: 14, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
+    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.85 },
     glow: { reach: 40, gain: 0.14 },
+    plume: { height: 50, width: 34, gain: 0.7 },
     flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
-    bands: [[0.68, RED], [0.47, BLOOD], [0.31, DEEP]],
+    bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, below: 0.9, inside: 0.8, lap: 11, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.6 },
+    reach: 70, inside: 0.8, lap: 11, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.8 },
     glow: { reach: 24, gain: 0.24 },
+    plume: { height: 52, width: 22, gain: 0.78 },
     flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
-    bands: [[0.7, BONE], [0.5, RED], [0.36, BLOOD]],
+    bands: [[0.77, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
 };
 
@@ -114,7 +125,7 @@ const BACKDROP = {
     ridge: 0.5,
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
     // the bright band is a thin vein; the two dark ones are the body of the smoke
-    bands: [[0.74, RED], [0.58, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
+    bands: [[0.74, BLOOD], [0.58, DEEP], [0.44, DEEP], [0.28, DEEPER]],
     wind: {
         G: 8,           // grid cell, in backdrop cells (~16 screen px)
         radiusPx: 150,  // how wide a stroke's push lands, in screen px
@@ -236,8 +247,18 @@ function renderCloud(buf, P, t, p) {
             // fuller at the sides and below: the top keeps `grip.top` of it
             const upness = clamp01(-(y - CY) / (d || 1)); // 1 straight above, 0 level or below
             m *= g.top + (1 - g.top) * (1 - smooth(upness));
-            // and it lets go below the base, so the wordmark stays clear
-            if (y > BASE_BOTTOM - 6) m *= clamp01(1 - ((y - BASE_BOTTOM + 6) / 30) * P.below);
+            // the plume: wisps rising off the top of the glass, narrowing as they climb
+            const above = CY - R - y;
+            let lick = 0; // how much this cell is in the plume, for the glow below
+            if (above > 0) {
+                const h = clamp01(above / P.plume.height);
+                const w = P.plume.width * (1 - 0.65 * h);
+                lick = (1 - h) * Math.exp(-((x - CX) ** 2) / (2 * w * w));
+                const plume = lick * P.plume.gain;
+                if (plume > m) m = plume;
+            }
+            // and nothing below the base: cut hard a few pixels under it
+            if (y > BASE_BOTTOM - 8) m *= clamp01(1 - (y - BASE_BOTTOM + 8) / 12);
             // fingers: lobes stretched tall
             const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
             m *= P.lobe.floor + P.lobe.gain * lobe;
@@ -252,8 +273,9 @@ function renderCloud(buf, P, t, p) {
             const f = flow(x, y, t, P.flow, c, s, CX, CY);
             const nx = f.x * P.scale + P.phase + f.wx + rp.dx;
             const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
-            // the corona: brighter the nearer the body
-            const glow = P.glow.gain * smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach));
+            // the corona: brighter the nearer the body - and it climbs the plume,
+            // so the licks rise bright and taper dark toward their tips
+            const glow = P.glow.gain * Math.max(smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach)), 0.75 * lick * lick);
             const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1 + glow;
 
             const col = cut(P.bands, n);
