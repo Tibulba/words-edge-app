@@ -23,9 +23,9 @@ import React, { useEffect, useRef } from 'react';
  * prefers-reduced-motion gets one still frame of each. A hidden tab stops.
  */
 
-const W = 192, H = 186;         // the ball canvas, in game pixels: 90 of sky above the glass for the tail
+const W = 192, H = 216;         // the ball canvas, in game pixels: 120 of sky above the glass for the tail
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
-const CX = 96, CY = 126, R = 36; // the sphere
+const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
 
 const VOID = [8, 8, 8];
@@ -57,9 +57,15 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // creases at three scales, with gaps between, not round blobs. The grip is loose: a wide, weak ring and more halo, and the
 // filaments decide the outline.
 //
-// Fireball: within `glow.reach` of the body the field is lifted by `glow.gain`,
-// so the bands there run bright - a corona hugging the glass and the base -
-// and go dark further out, where the tall lobes become licks. The body is the
+// Fireball: within `glow.reach` of the body the field is BRIGHTENED (mostly
+// multiplied, `glow.mul`; a little added, `glow.add`) so the veins near the
+// glass run bright and the gaps between them stay dark. An added constant lit
+// every band evenly round the rim: a collar that traced the sphere's contour,
+// with white arcs. And the distance the ring, halo and glow use is `ragged`
+// by a noise, so nothing follows the contour exactly - smoke goes everywhere.
+// Below the sphere's centre the cloud thins by `below`, so the base and the
+// foot of the glass are mostly clear, with the tips of lobes reaching down
+// now and then. The body is the
 // sphere AND its base (`bodyDist`): the cloud laps either edge by `lap` and
 // is gone inside; the base is held, not buried.
 //
@@ -73,22 +79,22 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
     reach: 96, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.5, halo: 0.65, top: 0.85 },
-    glow: { reach: 40, gain: 0.14 },
-    plume: { height: 88, width: 34, gain: 0.8, taper: 0.55 },
+    grip: { at: 12, width: 30, ring: 0.3, halo: 0.65 }, ragged: 24, below: 0.7,
+    glow: { reach: 40, gain: 0.14, mul: 1.6, add: 0.04 },
+    plume: { height: 116, width: 34, gain: 0.85, taper: 0.42 },
     flow: { turn: 0, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
     lobe: { scale: 0.028, floor: 0.3, gain: 1.0, speed: 0.00008 },
     bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, inside: 0.85, lap: 20, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.55, halo: 0.5, top: 0.8 },
-    glow: { reach: 24, gain: 0.24 },
-    plume: { height: 90, width: 22, gain: 0.7, taper: 0.55 },
+    reach: 70, inside: 0.7, lap: 16, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.3, halo: 0.55 }, ragged: 22, below: 0.8,
+    glow: { reach: 24, gain: 0.24, mul: 1.6, add: 0.05 },
+    plume: { height: 118, width: 22, gain: 0.75, taper: 0.42 },
     flow: { turn: 0, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
     lobe: { scale: 0.036, floor: 0.22, gain: 1.15, speed: 0.00014 },
-    bands: [[0.8, BONE], [0.5, RED], [0.36, BLOOD]],
+    bands: [[0.88, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
 };
 
@@ -243,15 +249,16 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const x = fx, y = fy;
             const d = Math.hypot(x - CX, y - CY);
             const bd = bodyDist(x, y); // to the sphere or the base, negative inside
+            // the ragged distance: the body's outline, as the smoke sees it
+            const bdR = bd + (noise(x * 0.045 + 9.1 + t * 0.00005, y * 0.045 - t * 0.0001) - 0.5) * 2 * P.ragged;
 
             // the grip: a ring round the body, and a softer halo beyond it
             const g = P.grip;
-            const ring = Math.exp(-((bd - g.at) ** 2) / (2 * g.width * g.width)) * g.ring;
-            const halo = clamp01((P.reach - bd) / P.reach) * g.halo;
+            const ring = Math.exp(-((bdR - g.at) ** 2) / (2 * g.width * g.width)) * g.ring;
+            const halo = clamp01((P.reach - bdR) / P.reach) * g.halo;
             let m = Math.max(ring, halo);
-            // fuller at the sides and below: the top keeps `grip.top` of it
-            const upness = clamp01(-(y - CY) / (d || 1)); // 1 straight above, 0 level or below
-            m *= g.top + (1 - g.top) * (1 - smooth(upness));
+            // thin below the sphere's centre: fire goes up, and the base stays mostly clear
+            m *= 1 - P.below * smooth(clamp01((y - CY) / (R + 14)));
             // the plume: wisps rising off the top of the glass, narrowing as they climb
             const above = CY - R - y;
             let lick = 0; // how much this cell is in the plume, for the glow below
@@ -284,9 +291,11 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // ... and only where a lobe is strong, so it crosses in chunks, not as a collar.
             // The base gets a shallower lap than the glass: it is 24px tall, and
             // the glass's lap would swallow it whole.
+            // The lap follows the RAGGED outline and only strong lobes, so what
+            // crosses is a few tongues, not a crescent tracing the rim.
             if (onBody) {
                 const lap = d < R ? P.lap : P.lapBase;
-                m = P.inside * smooth(clamp01((bd + lap) / lap)) * smooth(clamp01((lobe - 0.3) / 0.4));
+                m = P.inside * smooth(clamp01((bdR + lap) / lap)) * smooth(clamp01((lobe - 0.55) / 0.3));
             }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
@@ -296,10 +305,8 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const ny = f.y * P.scale + f.wy + t * P.drift + rp.dy; // + t: rising, like smoke off a flame
             // the corona: brighter the nearer the body - and it climbs the plume,
             // so the licks rise bright and taper dark toward their tips
-            // (a little more on the body, so a lobe's chunk crosses the rim deeper than a sliver;
-            // the lobe gate above keeps it chunks, not a collar)
-            const glow = P.glow.gain * (onBody ? 1.5 : 1) * Math.max(smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach)), 0.75 * lick * lick);
-            const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1 + glow;
+            const glow = P.glow.gain * Math.max(smooth(clamp01(1 - Math.max(0, bdR) / P.glow.reach)), 0.75 * lick * lick);
+            const n = field(nx, ny, P.ridge) * m * rp.density * (1 + glow * P.glow.mul) + (m - 0.5) * 0.1 + glow * P.glow.add;
 
             const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
@@ -597,7 +604,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
         // The ball starts clean; over BIRTH_MS the smoke comes out round it.
-        const BIRTH_MS = 4200, born = performance.now();
+        const BIRTH_MS = 4200, HOLD_MS = 900, born = performance.now(); // a clean beat, then the smoke
 
         function drawInside(cy, p) {
             if (art.current) {
@@ -638,7 +645,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             const p = pointer.current;
             const cy = CY;
 
-            const grow = still ? 1 : smooth(clamp01((t - born) / BIRTH_MS));
+            const grow = still ? 1 : smooth(clamp01((t - born - HOLD_MS) / BIRTH_MS));
             canvas.dataset.grow = grow.toFixed(2);
             renderCloud(back.buf, BACK, t, p, grow);
             back.x.putImageData(back.buf, 0, 0);
