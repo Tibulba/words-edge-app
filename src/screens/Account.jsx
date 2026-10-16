@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase, hasCloud, signInWithGoogle, signInWithEmail, signOut, nameOf, setHandle } from '../lib/supabase';
+import { ScreenHead } from '../components/Nav';
 
 /* Who you are, for the board: Google, or a link by email. No passwords. */
 export function useUser() {
@@ -13,16 +14,16 @@ export function useUser() {
     return user;
 }
 
-export default function Account({ user }) {
+export default function Account({ user, onBack }) {
     const [email, setEmail] = useState('');
     const [sent, setSent] = useState(false);
     const [handle, setH] = useState(nameOf(user));
     useEffect(() => { setH(nameOf(user)); }, [user]);
-    if (!hasCloud) return <p className="pt-6 font-heading text-base text-textSecondary">Accounts are not switched on in this build.</p>;
+    if (!hasCloud) return <div className="pt-6"><ScreenHead onBack={onBack} title="Account" /><p className="mt-4 font-heading text-base text-textSecondary">Accounts are not switched on in this build.</p></div>;
     if (user) {
         return (
             <div className="pt-6">
-                <h2 className="font-heading text-2xl font-bold tracking-tight">Your name on the board</h2>
+                <ScreenHead onBack={onBack} title="Your name on the board" />
                 <div className="mt-4 flex gap-2">
                     <input value={handle} onChange={(e) => setH(e.target.value.slice(0, 20))} aria-label="Your name" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-3 py-3 font-heading text-lg outline-none focus:border-accent/60" />
                     <button type="button" onClick={() => setHandle(handle.trim() || nameOf(user))} className="monolithic-btn is-primary px-5 font-data text-[12px] uppercase tracking-[0.1em]">Save</button>
@@ -34,7 +35,7 @@ export default function Account({ user }) {
     }
     return (
         <div className="pt-6">
-            <h2 className="font-heading text-2xl font-bold tracking-tight">Get on the board</h2>
+            <ScreenHead onBack={onBack} title="Get on the board" />
             <p className="mt-2 font-heading text-base text-textSecondary">Sign in and your best run goes on the all-time leaderboard. No password: Google, or a link by email.</p>
             <button type="button" onClick={signInWithGoogle} className="monolithic-btn mt-6 w-full px-6 py-4 font-data text-[13px] uppercase tracking-[0.12em]">Continue with Google</button>
             <div className="my-4 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">or</div>

@@ -58,13 +58,19 @@ const FRONT = {
 // dense in the far corner as at the glass - a gradient toward the top, not
 // toward the ball. Ambient is high enough that the faintest band covers most
 // of the screen, which is the point of it.
+//
+// Cells: 5px on a phone, growing gently to 8px on a wide monitor - not a fixed
+// column count, which on a 1920px screen made 12px cells and 170px blobs that
+// read as a texture scaled up rather than weather. The noise is sampled in
+// screen pixels, not cells, so the haze's grain is the same size on every
+// screen; only the cell changes.
 const BACKDROP = {
-    cellPx: 5, maxCols: 160, fps: 15,
+    cellPx: [5, 8], cellRamp: [480, 2400], fps: 15,
     ambient: 0.4, focusGain: 0.7, focusRadius: 0.5,
     scale: 0.07, drift: 0.00012, swirl: 0.08,
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
     bands: [[0.7, RED], [0.56, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
-    repel: 0.6,
+    repel: 0.75, repelPx: 170, // the pointer parts the haze over this radius, in screen px
 };
 
 // ── Noise ───────────────────────────────────────────────────────────────────
@@ -119,7 +125,7 @@ function renderCloud(buf, P, t, p) {
             if (d < R) m *= P.inside;
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
-            const rp = repel(x, y, p, 32, P.repel);
+            const rp = repel(x, y, p, 52, P.repel);
             const nx = x * P.scale + P.phase + P.swirl * Math.sin(t * 0.0007 + y * 0.07) + rp.dx;
             const ny = y * P.scale - t * P.drift + rp.dy;
             const n = fbm(nx, ny) * m * rp.density + (m - 0.5) * 0.1;
@@ -132,15 +138,19 @@ function renderCloud(buf, P, t, p) {
 }
 
 // The backdrop into an ImageData of cols x rows cells. `focus` is the ball's
-// centre and radius in cell units; `p` the pointer in cell units or null.
-function renderBackdrop(buf, cols, rows, t, focus, p, frame) {
+// centre and radius in cell units; `p` the pointer in cell units or null;
+// `k` is the cell's size relative to the 5px reference, so noise sampled at
+// (x * k, y * k) has the same grain in screen pixels on every screen.
+function renderBackdrop(buf, cols, rows, t, focus, p, frame, k) {
     const z = buf.data;
     const P = BACKDROP;
+    const repelR = P.repelPx / (5 * k);
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
             const i = (y * cols + x) * 4;
+            const sx = x * k, sy = y * k; // in reference cells (5 screen px)
             const fd = focus ? Math.hypot(x - focus.x, y - focus.y) / focus.r : 2;
-            const lobe = noise(x * P.lobe.scale + 1.3 + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.4);
+            const lobe = noise(sx * P.lobe.scale + 1.3 + t * P.lobe.speed, sy * P.lobe.scale - t * P.lobe.speed * 1.4);
             // Ambient haze is shaped by the lobes and thins a little toward the
             // foot of the screen; the focus is ADDED after, so a lobe trough at
             // the ball can't cancel the concentration there (it did: a far
@@ -155,9 +165,9 @@ function renderBackdrop(buf, cols, rows, t, focus, p, frame) {
             m *= ex * ey;
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
-            const rp = repel(x, y, p, 10, P.repel);
-            const nx = x * P.scale + P.swirl * Math.sin(t * 0.0005 + y * 0.05) + rp.dx;
-            const ny = y * P.scale - t * P.drift + rp.dy;
+            const rp = repel(x, y, p, repelR, P.repel);
+            const nx = sx * P.scale + P.swirl * Math.sin(t * 0.0005 + sy * 0.05) + rp.dx;
+            const ny = sy * P.scale - t * P.drift + rp.dy;
             // Additive, not multiplied: the mask shifts the whole field up or down.
             // Faint regions (m ~ 0.3) still put about half their cells into the
             // lowest band; the ball's focus lifts the field into the brighter
@@ -262,11 +272,13 @@ export default function CrystalBall({ card = null, className = '' }) {
         ctx.imageSmoothingEnabled = false;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        let cols = 0, rows = 0, cellPx = BACKDROP.cellPx, buf = null, frame = 0, last = 0, raf = 0;
+        let cols = 0, rows = 0, cellPx = BACKDROP.cellPx[0], buf = null, frame = 0, last = 0, raf = 0;
         let bp = null; // pointer, in cell units
 
         function size() {
-            cols = Math.min(BACKDROP.maxCols, Math.max(48, Math.floor(window.innerWidth / BACKDROP.cellPx)));
+            const [c0, c1] = BACKDROP.cellPx, [w0, w1] = BACKDROP.cellRamp;
+            const want = c0 + (c1 - c0) * clamp01((window.innerWidth - w0) / (w1 - w0));
+            cols = Math.max(48, Math.round(window.innerWidth / want));
             cellPx = window.innerWidth / cols;
             rows = Math.ceil(window.innerHeight / cellPx);
             canvas.width = cols; canvas.height = rows;
@@ -291,8 +303,10 @@ export default function CrystalBall({ card = null, className = '' }) {
             const f = focus();
             // where the renderer thinks the ball is, in cells - readable from devtools
             canvas.dataset.focus = f ? `${f.x.toFixed(1)},${f.y.toFixed(1)},${f.r.toFixed(1)}` : 'none';
-            renderBackdrop(buf, cols, rows, t, f, bp, frame);
+            const t0 = performance.now();
+            renderBackdrop(buf, cols, rows, t, f, bp, frame, cellPx / 5);
             ctx.putImageData(buf, 0, 0);
+            canvas.dataset.ms = (performance.now() - t0).toFixed(1); // render cost, readable from devtools
         }
         function loop(t) {
             if (t - last >= 1000 / BACKDROP.fps) { last = t; draw(t); }

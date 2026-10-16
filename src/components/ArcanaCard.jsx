@@ -92,7 +92,7 @@ function PixelTri({ dir = 'right' }) {
 }
 
 /* Can this device hover? Fine pointer + hover -> desktop; otherwise a phone. */
-function useHoverCapable() {
+export function useHoverCapable() {
     const [can, setCan] = useState(() => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
     useEffect(() => {
         const mq = window.matchMedia('(hover: hover) and (pointer: fine)');

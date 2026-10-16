@@ -3,6 +3,7 @@ import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor } from '
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
+import { Back } from './Nav';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -308,11 +309,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         <div>
             {/* Score / value */}
             <div className="flex items-end justify-between border-b border-surfaceLight pb-3">
-                <div className="text-left">
-                    <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
-                        {bleeding ? 'Bleeding' : 'Points'}
+                {/* the way home sits with the score, not in a corner of its own */}
+                <div className="flex items-center gap-1">
+                    {onExit && <Back onClick={onExit} className="-ml-3" />}
+                    <div className="text-left">
+                        <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
+                            {bleeding ? 'Bleeding' : 'Points'}
+                        </div>
+                        <div className={`font-heading text-2xl font-bold ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                     </div>
-                    <div className={`font-heading text-2xl font-bold ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
                 <div className="text-right">
                     <div className="flex items-center justify-end gap-2">
