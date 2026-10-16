@@ -45,7 +45,7 @@ const BACK = {
     repel: 0.5,
 };
 const FRONT = {
-    reach: 76, below: 0.9, inside: 0.55, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
+    reach: 76, below: 0.9, inside: 0.9, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
     bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
     repel: 1.0,
@@ -59,13 +59,15 @@ const FRONT = {
 // toward the ball. Ambient is high enough that the faintest band covers most
 // of the screen, which is the point of it.
 //
-// Cells: 5px on a phone, growing gently to 8px on a wide monitor - not a fixed
-// column count, which on a 1920px screen made 12px cells and 170px blobs that
-// read as a texture scaled up rather than weather. The noise is sampled in
-// screen pixels, not cells, so the haze's grain is the same size on every
-// screen; only the cell changes.
+// Cells: the same size as one of the ball's pixels (its canvas is W wide,
+// drawn at 330-390px, so ~1.7-2px), read from the ball's live rect. The two
+// used to differ - 5-8px cells behind a ~2px ball - and the mismatch showed.
+// The noise is sampled in units of 5 screen px regardless of the cell, so the
+// haze's grain is the same size on every screen; only the pixel changes.
+// The band is at most `maxWidth` wide, centred: on a wide monitor the haze
+// is a column round the ball, not weather across the whole desk.
 const BACKDROP = {
-    cellPx: [5, 8], cellRamp: [480, 2400], fps: 15,
+    maxWidth: 1080, fps: 12,
     ambient: 0.4, focusGain: 0.7, focusRadius: 0.5,
     scale: 0.07, drift: 0.00012, swirl: 0.08,
     lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
@@ -122,7 +124,11 @@ function renderCloud(buf, P, t, p) {
             if (y > CY + 10) m *= clamp01(1 - ((y - CY - 10) / (R + 40)) * P.below);
             const lobe = noise(x * P.lobe.scale + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.6);
             m *= P.lobe.floor + P.lobe.gain * lobe;
-            if (d < R) m *= P.inside;
+            // Across the glass only where a lobe is strong: whole wisps, not a
+            // thin scatter. Thinning every cell by `inside` left dim dust over
+            // the sphere that read as faded.
+            const onGlass = d < R;
+            if (onGlass) m *= P.inside * smooth(clamp01((lobe - 0.5) / 0.25));
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 52, P.repel);
@@ -132,6 +138,8 @@ function renderCloud(buf, P, t, p) {
 
             const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
+            // and only the bright bands cross it - the dark one over black glass is a smudge
+            if (onGlass && col !== BONE && col !== RED) { z[i + 3] = 0; continue; }
             z[i] = col[0]; z[i + 1] = col[1]; z[i + 2] = col[2]; z[i + 3] = 255;
         }
     }
@@ -272,16 +280,21 @@ export default function CrystalBall({ card = null, className = '' }) {
         ctx.imageSmoothingEnabled = false;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        let cols = 0, rows = 0, cellPx = BACKDROP.cellPx[0], buf = null, frame = 0, last = 0, raf = 0;
+        let cols = 0, rows = 0, cellPx = 2, left = 0, buf = null, frame = 0, last = 0, raf = 0;
         let bp = null; // pointer, in cell units
 
         function size() {
-            const [c0, c1] = BACKDROP.cellPx, [w0, w1] = BACKDROP.cellRamp;
-            const want = c0 + (c1 - c0) * clamp01((window.innerWidth - w0) / (w1 - w0));
-            cols = Math.max(48, Math.round(window.innerWidth / want));
-            cellPx = window.innerWidth / cols;
+            const b = ballRef.current?.getBoundingClientRect();
+            cellPx = b && b.width ? b.width / W : 2;
+            const band = Math.min(window.innerWidth, BACKDROP.maxWidth);
+            cols = Math.max(48, Math.floor(band / cellPx));
             rows = Math.ceil(window.innerHeight / cellPx);
             canvas.width = cols; canvas.height = rows;
+            // whole cells on screen: the CSS box is exactly cols x rows cells, so
+            // nothing is resampled and the backdrop's pixel equals the ball's
+            canvas.style.width = `${cols * cellPx}px`;
+            canvas.style.height = `${rows * cellPx}px`;
+            left = (window.innerWidth - cols * cellPx) / 2;
             buf = ctx.createImageData(cols, rows);
         }
 
@@ -292,7 +305,7 @@ export default function CrystalBall({ card = null, className = '' }) {
             const r = b.getBoundingClientRect();
             if (!r.width) return null;
             return {
-                x: (r.left + r.width * (CX / W)) / cellPx,
+                x: (r.left - left + r.width * (CX / W)) / cellPx,
                 y: (r.top + r.height * (CY / H)) / cellPx,
                 r: (r.width * BACKDROP.focusRadius) / cellPx,
             };
@@ -316,7 +329,7 @@ export default function CrystalBall({ card = null, className = '' }) {
         const stop = () => { cancelAnimationFrame(raf); raf = 0; };
         const onVis = () => (document.hidden ? stop() : start());
         const onResize = () => { size(); draw(performance.now()); };
-        const onMove = (e) => { bp = { x: e.clientX / cellPx, y: e.clientY / cellPx }; };
+        const onMove = (e) => { bp = { x: (e.clientX - left) / cellPx, y: e.clientY / cellPx }; };
         const onLeave = () => { bp = null; };
 
         size();
@@ -459,7 +472,7 @@ export default function CrystalBall({ card = null, className = '' }) {
                 ref={bgRef}
                 data-layer="backdrop"
                 aria-hidden="true"
-                className="pointer-events-none fixed inset-0 -z-10 h-full w-full"
+                className="pointer-events-none fixed left-1/2 top-0 -z-10 -translate-x-1/2"
                 style={{ imageRendering: 'pixelated' }}
             />
             <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>
