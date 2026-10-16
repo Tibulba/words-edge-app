@@ -59,8 +59,9 @@ export default function App() {
             <div className="we-body">
             <div className="text-center">
                 {/* the crystal ball: your last card through the glass, or potential */}
-                {/* the wordmark sits on the stand's base, so no gap beneath the canvas */}
-                <CrystalBall card={lastUnlocked()} className="-mb-1" />
+                {/* the base dissolves toward its bottom; the wordmark is pulled up into
+                    that fade so the type rises out of it rather than sitting on a shelf */}
+                <CrystalBall card={lastUnlocked()} className="-mb-6" />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it */}
                 <div className="relative mx-auto w-[360px] max-w-full">
                     <WordsEdgeLogo className="h-auto w-full text-accent" />

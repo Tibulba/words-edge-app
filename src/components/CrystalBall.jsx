@@ -1,32 +1,57 @@
 import React, { useEffect, useRef } from 'react';
 
 /*
- * The crystal ball on the home screen. A sphere on a stand, in a fog, drawn on
- * a 128 x 160 canvas and scaled up with smoothing off, so it is pixel art by
- * construction. Inside the glass: the last card you unlocked, pixelated; or,
- * before you have one, stars and a sparkle - nothing but potential. The
- * wordmark sits on the stand's base, just below the canvas.
+ * The crystal ball on the home screen. A sphere in a chunky block of a base,
+ * in fumes, drawn on a 128 x 132 canvas and scaled up with smoothing off, so
+ * it is pixel art by construction. Inside the glass: the last card you
+ * unlocked, pixelated; or, before you have one, stars and a sparkle -
+ * nothing but potential. The wordmark sits on the base, just below.
  *
- * The fog is flat shapes with grain, like a screenprint, not smoke: a noise
- * field cut into three bands (dried blood, red, a white highlight). Its reach
- * is modulated by a slower noise so it breaks into lobes and loose puffs that
- * trail upward rather than a band, and patches of it are drawn a second time
- * clipped to the glass, so some sits in front of the ball. Move the pointer
- * through it and it parts; near the glass, the card sharpens. Grain re-rolls
- * every frame.
+ * Two clouds, for depth. A back cloud behind everything: darker, bigger
+ * blobs, slower, bleeding out to the canvas edges. A front cloud over
+ * everything, ball included: brighter, quicker, thinner, drawn plainly on top
+ * so fumes cross the glass. Both are flat shapes with grain, like a
+ * screenprint: a noise field cut into bands, its reach broken into lobes by a
+ * slower noise so it reads as puffs and tendrils. Fog is computed at half
+ * resolution and scaled up - chunkier, and a quarter of the work on a phone.
+ * Move the pointer through it and it parts; near the glass, the card sharpens.
  *
  * prefers-reduced-motion gets one still frame. A hidden tab stops the loop.
  */
 
-const W = 128, H = 160;        // canvas, in game pixels
-const CX = 64, CY = 58, R = 36; // the sphere
+// Room for the fumes: the sphere stays 36 wide but gets 60px of canvas either
+// side and 50px above, so the haze isn't cropped by the frame.
+const W = 192, H = 146;         // canvas, in game pixels
+const FW = 96, FH = 73;         // fog is computed at half resolution
+const CX = 96, CY = 86, R = 36; // the sphere
 const FPS = 30;
 
 const VOID = [8, 8, 8];
+const DEEP = [84, 14, 12];      // the back cloud's darkest band
 const BLOOD = [122, 20, 16];
 const RED = [212, 60, 29];
 const BONE = [234, 234, 234];
 const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+// The two clouds. `reach` is how far from the sphere's centre fog may live,
+// `below` how fast it thins under the sphere, `inside` its density over the
+// glass, `lobe` the slow noise that breaks the field into puffs, `bands` the
+// cuts from brightest down.
+// Lobe floors stay well above zero: the slow noise shapes the fog, it doesn't
+// delete it. A first cut gated to 0.15 left confetti - isolated cells, 34 of
+// them on the glass - where fumes should be a continuous mass with soft holes.
+const BACK = {
+    reach: 100, below: 0.35, inside: 0.5, scale: 0.034, drift: 0.00022, swirl: 0.10, phase: 0,
+    lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
+    bands: [[0.6, RED], [0.44, BLOOD], [0.31, DEEP]],
+    repel: 0.5,
+};
+const FRONT = {
+    reach: 80, below: 0.9, inside: 0.85, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
+    lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
+    bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
+    repel: 1.0,
+};
 
 // ── Noise ───────────────────────────────────────────────────────────────────
 function hash(x, y) {
@@ -46,6 +71,48 @@ function fbm(x, y) {
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+// One cloud into an ImageData, at fog resolution. Coordinates are mapped to
+// game pixels for the mask and the pointer, so both layers agree on where the
+// sphere is.
+function renderCloud(buf, P, t, p) {
+    const z = buf.data;
+    for (let fy = 0; fy < FH; fy++) {
+        for (let fx = 0; fx < FW; fx++) {
+            const i = (fy * FW + fx) * 4;
+            const x = fx * 2 + 1, y = fy * 2 + 1;
+            const dx = x - CX, dy = y - CY;
+            const d = Math.sqrt(dx * dx + dy * dy);
+
+            let m = clamp01((R + P.reach - d) / P.reach);
+            if (y > CY + 10) m *= clamp01(1 - ((y - CY - 10) / (R + 40)) * P.below);
+            const lobe = noise(x * P.lobe.scale + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.6);
+            m *= P.lobe.floor + P.lobe.gain * lobe;
+            if (d < R) m *= P.inside;
+            if (m <= 0.02) { z[i + 3] = 0; continue; }
+
+            let nx = x * P.scale + P.phase + P.swirl * Math.sin(t * 0.0007 + y * 0.07);
+            let ny = y * P.scale - t * P.drift;
+            let density = 1;
+            if (p) {
+                const px = x - p.x, py = y - p.y;
+                const pd = Math.sqrt(px * px + py * py);
+                if (pd < 32) {
+                    const v = (1 - pd / 32) * P.repel;
+                    const k = (v * 1.6) / (pd || 1);
+                    nx += px * k * 0.08; ny += py * k * 0.08;
+                    density -= v * 0.7;
+                }
+            }
+            const n = fbm(nx, ny) * m * density + (m - 0.5) * 0.1;
+
+            let col = null;
+            for (const [cut, c] of P.bands) { if (n > cut) { col = c; break; } }
+            if (!col) { z[i + 3] = 0; continue; }
+            z[i] = col[0]; z[i + 1] = col[1]; z[i + 2] = col[2]; z[i + 3] = 255;
+        }
+    }
+}
+
 // A four-pointed star, the one from every crystal ball ever drawn.
 function sparkle(ctx, x, y, r, inner = 0.28) {
     ctx.beginPath();
@@ -58,47 +125,43 @@ function sparkle(ctx, x, y, r, inner = 0.28) {
     ctx.fill();
 }
 
-// The stand: a cradle under the glass with two prongs up its sides, a
-// tapered stem, and a flared base on the canvas floor for the wordmark to
-// sit on. Void with a blood edge and a bone highlight, like the rest.
-function drawStand(ctx) {
-    const top = CY + R + 3, waist = 124, foot = 146;
-
-    // cradle
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(CX, CY, R + 2, Math.PI * 0.24, Math.PI * 0.76); ctx.stroke();
-    ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(CX, CY, R + 4.5, Math.PI * 0.32, Math.PI * 0.68); ctx.stroke();
-
-    // prongs, one each side, reaching up the glass
-    for (const side of [-1, 1]) {
-        const a = Math.PI / 2 + side * Math.PI * 0.27;
-        const bx = CX + Math.cos(a) * (R + 2), by = CY + Math.sin(a) * (R + 2);
-        const tx = CX + Math.cos(a - side * 0.18) * (R - 6), ty = CY + Math.sin(a - side * 0.18) * (R - 6);
-        ctx.fillStyle = rgb(VOID); ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(bx - 3 * side, by + 2); ctx.lineTo(bx + 3 * side, by - 1); ctx.lineTo(tx, ty); ctx.closePath();
-        ctx.fill(); ctx.stroke();
-    }
-
-    // stem
-    ctx.fillStyle = rgb(VOID); ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
+// The base: one short block the globe sits in, a rounded trapezoid a touch
+// narrower at the top, drawn behind the sphere so the glass overlaps its
+// shoulders. Void with a blood edge and a few bone scratches, like grain -
+// and it dissolves toward its bottom, so the wordmark laid over it rises
+// out of it rather than standing on a shelf. Render it to its own layer:
+// the fade erases with destination-out, which would eat the back cloud if
+// drawn straight onto the main canvas.
+const BASE_TOP = CY + R - 6, BASE_BOTTOM = CY + R + 18; // 88 .. 112
+function drawBase(ctx) {
+    const top = BASE_TOP, bottom = BASE_BOTTOM;
+    const tw = 30, bw = 40, r = 6;
+    ctx.fillStyle = rgb(VOID); ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(CX - 8, top); ctx.lineTo(CX + 8, top);
-    ctx.lineTo(CX + 5, waist); ctx.lineTo(CX + 13, foot);
-    ctx.lineTo(CX - 13, foot); ctx.lineTo(CX - 5, waist);
+    ctx.moveTo(CX - tw + r, top);
+    ctx.lineTo(CX + tw - r, top);
+    ctx.quadraticCurveTo(CX + tw, top, CX + tw + 1, top + r);
+    ctx.lineTo(CX + bw - 1, bottom - r);
+    ctx.quadraticCurveTo(CX + bw, bottom, CX + bw - r, bottom);
+    ctx.lineTo(CX - bw + r, bottom);
+    ctx.quadraticCurveTo(CX - bw, bottom, CX - bw + 1, bottom - r);
+    ctx.lineTo(CX - tw - 1, top + r);
+    ctx.quadraticCurveTo(CX - tw, top, CX - tw + r, top);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(CX - 6, top + 3); ctx.lineTo(CX - 3.5, waist); ctx.lineTo(CX - 11, foot - 1); ctx.stroke();
 
-    // base: a slab and a lip, three notches
-    ctx.fillStyle = rgb(VOID); ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.rect(CX - 34, foot, 68, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.rect(CX - 40, foot + 7, 80, 5); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(CX - 32, foot + 0.5); ctx.lineTo(CX + 32, foot + 0.5); ctx.stroke();
-    ctx.fillStyle = rgb(BLOOD);
-    for (const nx of [-16, 0, 16]) ctx.fillRect(CX + nx - 1, foot + 3, 2, 2);
+    // grain
+    ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(CX - tw + 3, top + 5); ctx.lineTo(CX - bw + 6, bottom - 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX - 14, bottom - 3); ctx.quadraticCurveTo(CX - 3, top + 8, CX + 9, bottom - 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX + 18, top + 6); ctx.lineTo(CX + 23, bottom - 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX + 29, top + 10); ctx.lineTo(CX + 32, bottom - 6); ctx.stroke();
+
+    // the dissolve: solid through the top third, gone by the bottom edge
+    const g = ctx.createLinearGradient(0, top + 7, 0, bottom);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = g; ctx.fillRect(CX - bw - 2, top, (bw + 2) * 2, bottom - top + 2);
+    ctx.globalCompositeOperation = 'source-over';
 }
 
 export default function CrystalBall({ card = null, className = '' }) {
@@ -132,19 +195,21 @@ export default function CrystalBall({ card = null, className = '' }) {
         ctx.imageSmoothingEnabled = false;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        // The fog is rendered once per frame to its own canvas so it can be
-        // drawn twice: behind everything, and again clipped to the glass.
-        const fogCanvas = document.createElement('canvas');
-        fogCanvas.width = W; fogCanvas.height = H;
-        const fogCtx = fogCanvas.getContext('2d');
-        const fog = fogCtx.createImageData(W, H);
-        const fz = fog.data;
+        // Each cloud is computed small, put to its own small canvas, and drawn
+        // scaled up with smoothing off.
+        const mk = () => { const c = document.createElement('canvas'); c.width = FW; c.height = FH; const x = c.getContext('2d'); return { c, x, buf: x.createImageData(FW, FH) }; };
+        const back = mk(), front = mk();
+        // The base is static, so it is drawn once to its own layer; its
+        // dissolve erases with destination-out, which must not touch the clouds.
+        const baseLayer = document.createElement('canvas');
+        baseLayer.width = W; baseLayer.height = H;
+        drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
 
         function drawInside(cy, p) {
             if (art.current) {
-                let reveal = 0.5;
-                if (p) reveal = 0.5 + 0.5 * clamp01(1 - Math.hypot(p.x - CX, p.y - cy) / (R * 1.6));
+                let reveal = 0.55;
+                if (p) reveal = 0.55 + 0.45 * clamp01(1 - Math.hypot(p.x - CX, p.y - cy) / (R * 1.6));
                 const a = art.current;
                 const scale = (R * 2 * 1.15) / a.height;
                 const w = a.width * scale, h = a.height * scale;
@@ -155,15 +220,16 @@ export default function CrystalBall({ card = null, className = '' }) {
                 g.addColorStop(0, 'rgba(8,8,8,0)'); g.addColorStop(1, 'rgba(8,8,8,0.9)');
                 ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
             } else {
+                const now = performance.now();
                 for (let k = 0; k < 16; k++) {
                     const ang = hash(k, 1) * Math.PI * 2, rad = 6 + hash(k, 2) * (R - 10);
                     const sx = CX + Math.cos(ang) * rad, sy = cy + Math.sin(ang) * rad;
-                    const tw = still ? 0.8 : 0.55 + 0.45 * Math.sin(performance.now() * 0.002 + k * 1.7);
+                    const tw = still ? 0.8 : 0.55 + 0.45 * Math.sin(now * 0.002 + k * 1.7);
                     ctx.fillStyle = `rgba(234,234,234,${tw.toFixed(2)})`;
                     const big = hash(k, 3) > 0.7 ? 2 : 1;
                     ctx.fillRect(Math.round(sx), Math.round(sy), big, big);
                 }
-                const pulse = still ? 0 : Math.sin(performance.now() * 0.0025) * 1.5;
+                const pulse = still ? 0 : Math.sin(now * 0.0025) * 1.5;
                 ctx.fillStyle = rgb(BONE);
                 sparkle(ctx, CX, cy - 2, 11 + pulse);
                 if (card?.numeral) {
@@ -177,61 +243,16 @@ export default function CrystalBall({ card = null, className = '' }) {
         function draw(t) {
             frame++;
             const p = pointer.current;
-
-            // 1. Fog field.
-            for (let y = 0; y < H; y++) {
-                for (let x = 0; x < W; x++) {
-                    const i = (y * W + x) * 4;
-                    const dx = x - CX, dy = y - CY;
-                    const d = Math.sqrt(dx * dx + dy * dy);
-
-                    // Reach: generous around the sphere, thinning gently down the
-                    // stem. Then broken into lobes by a slow second noise, so it
-                    // reads as puffs and tendrils, not a halo.
-                    let m = clamp01((R + 54 - d) / 54);
-                    if (y > CY + 12) m *= clamp01((CY + 54 - y) / 42);
-                    const lobe = noise(x * 0.034 + 3.7 + t * 0.00012, y * 0.034 - t * 0.0002);
-                    m *= 0.2 + 1.3 * lobe;
-
-                    // Over the glass: patches near the rim, picked by a slower
-                    // noise, so some fog drifts in front of the ball.
-                    if (d < R) {
-                        const over = noise(x * 0.05 + 9.1 - t * 0.00025, y * 0.05 + 4.3);
-                        m = d < R * 0.3 ? 0 : (over > 0.5 ? 0.95 : 0) * clamp01((d - R * 0.3) / (R * 0.7));
-                    }
-                    if (m <= 0.02) { fz[i + 3] = 0; continue; }
-
-                    let nx = x * 0.045 + 0.12 * Math.sin(t * 0.0007 + y * 0.07);
-                    let ny = y * 0.045 - t * 0.00038;
-                    let density = 1;
-                    if (p) {
-                        const px = x - p.x, py = y - p.y;
-                        const pd = Math.sqrt(px * px + py * py);
-                        if (pd < 30) {
-                            const v = 1 - pd / 30;
-                            const k = (v * 1.6) / (pd || 1);
-                            nx += px * k * 0.08; ny += py * k * 0.08;
-                            density -= v * 0.7;
-                        }
-                    }
-                    const n = fbm(nx, ny) * m * density + (m - 0.5) * 0.06;
-
-                    let col = null;
-                    if (n > 0.58) col = BONE;
-                    else if (n > 0.44) col = RED;
-                    else if (n > 0.37) col = BLOOD;
-                    if (!col) { fz[i + 3] = 0; continue; }
-                    fz[i] = col[0]; fz[i + 1] = col[1]; fz[i + 2] = col[2]; fz[i + 3] = 255;
-                }
-            }
-            fogCtx.putImageData(fog, 0, 0);
-
-            // 2. Behind: all the fog.
-            ctx.clearRect(0, 0, W, H);
-            ctx.drawImage(fogCanvas, 0, 0);
-
-            // 3. The sphere, and what's inside it.
             const cy = CY;
+
+            // 1. The back cloud, behind everything.
+            renderCloud(back.buf, BACK, t, p);
+            back.x.putImageData(back.buf, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            ctx.drawImage(back.c, 0, 0, W, H);
+
+            // 2. The base, then the sphere sitting in it.
+            ctx.drawImage(baseLayer, 0, 0);
             ctx.save();
             ctx.beginPath(); ctx.arc(CX, cy, R, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = rgb(VOID); ctx.fillRect(0, 0, W, H);
@@ -250,16 +271,12 @@ export default function CrystalBall({ card = null, className = '' }) {
             ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(CX, cy, R - 0.5, 0, Math.PI * 2); ctx.stroke();
 
-            // 4. The stand, over the sphere's foot.
-            drawStand(ctx);
+            // 3. The front cloud, plainly over the lot - glass included.
+            renderCloud(front.buf, FRONT, t, p);
+            front.x.putImageData(front.buf, 0, 0);
+            ctx.drawImage(front.c, 0, 0, W, H);
 
-            // 5. In front: the fog again, only where it falls on the glass.
-            ctx.save();
-            ctx.beginPath(); ctx.arc(CX, cy, R, 0, Math.PI * 2); ctx.clip();
-            ctx.drawImage(fogCanvas, 0, 0);
-            ctx.restore();
-
-            // 6. Grain over everything, re-rolled each frame.
+            // 4. Grain over everything, re-rolled each frame.
             const all = ctx.getImageData(0, 0, W, H), px = all.data;
             for (let i = 0; i < px.length; i += 4) {
                 if (px[i + 3] === 0) continue;
@@ -293,14 +310,14 @@ export default function CrystalBall({ card = null, className = '' }) {
     };
 
     return (
-        <div className={`mx-auto w-[220px] sm:w-[260px] ${className}`}>
+        <div className={`mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>
             <canvas
                 ref={canvasRef}
                 width={W}
                 height={H}
                 data-mode={card ? 'card' : 'potential'}
                 role="img"
-                aria-label={card ? `A crystal ball on its stand, holding your last card, ${card.name}` : 'A crystal ball on its stand, empty for now'}
+                aria-label={card ? `A crystal ball on its base, holding your last card, ${card.name}` : 'A crystal ball on its base, empty for now'}
                 onPointerMove={(e) => { pointer.current = toGame(e); }}
                 onPointerDown={(e) => { pointer.current = toGame(e); }}
                 onPointerLeave={() => { pointer.current = null; }}
