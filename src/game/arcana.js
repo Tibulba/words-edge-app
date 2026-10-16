@@ -106,5 +106,16 @@ export function recordRun(stats, cards) {
     const col = collection();
     for (const card of cards) col[card.id] = (col[card.id] || 0) + 1;
     write(KEY_COLLECTION, col);
+    // The run's headline card (first in trigger priority) is what the crystal
+    // ball on the home screen shows until the next run.
+    if (cards.length) write(KEY_LAST, cards[0].id);
     return col;
+}
+
+const KEY_LAST = 'we:last';
+
+/* The most recently unlocked card, or null before the first run. */
+export function lastUnlocked() {
+    const id = read(KEY_LAST, null);
+    return id ? byId(id) || null : null;
 }
