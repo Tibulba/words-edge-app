@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
-import { ArcanaCard, ShareArcana, ArcanaCollection } from './ArcanaCard';
+import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -274,41 +274,12 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
                 </p>
 
-                {/* The stage: the whole arcana, paged with the arrows, opening on the
-                    first card this run drew. Cards you haven't earned show as a
-                    pixelated tease with what it takes to get them (game/arcana). */}
-                {arcana && (() => {
-                    const shown = ARCANA[stage];
-                    const got = !!owned[shown.id];
-                    const drawn = arcana.some((a) => a.id === shown.id);
-                    const step = (d) => setStage((i) => (i + d + ARCANA.length) % ARCANA.length);
-                    const label = drawn
-                        ? (arcana.length > 1 ? `You drew ${arcana.length} cards` : 'You drew')
-                        : got ? 'From your arcana' : 'Not yet';
-                    return (
-                        <div className="mt-8">
-                            <p className={`font-data text-[12px] uppercase tracking-[0.15em] ${drawn ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
-                            <div className="mx-auto mt-4 flex w-[min(360px,92vw)] items-center justify-center gap-3">
-                                <button type="button" onClick={() => step(-1)} aria-label="Previous card"
-                                    className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">←</button>
-                                <div key={shown.id} className="glitch-in w-[min(300px,80vw)]">
-                                    <ArcanaCard card={shown} locked={!got} />
-                                </div>
-                                <button type="button" onClick={() => step(1)} aria-label="Next card"
-                                    className="shrink-0 font-heading text-2xl text-textSecondary hover:text-accent">→</button>
-                            </div>
-                            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                                {shown.numeral} · {stage + 1} / {ARCANA.length}
-                            </p>
-                            <p className="mt-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                                {shown.earn}{got && owned[shown.id] > 1 ? ` · drawn ${owned[shown.id]} times` : ''}
-                            </p>
-                        </div>
-                    );
-                })()}
+                {/* The stage: the whole arcana, paged with the triangles, opening on the
+                    first card this run drew; the run's draws are marked, and Share is
+                    offered for cards you own. Shared with Your Arcana (ArcanaStage). */}
+                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} drawn={arcana} share className="mt-8" />}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {arcana && owned[ARCANA[stage].id] && <ShareArcana card={ARCANA[stage]} />}
                     <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                         Again
                     </button>

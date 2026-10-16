@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
-import { ArcanaCard, ArcanaCollection } from './components/ArcanaCard';
+import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history } from './game/arcana';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
@@ -15,9 +15,20 @@ import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 const Btn = ({ children, primary = false, ...p }) => (
     <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? 'is-primary' : ''} ${p.className || ''}`}>{children}</button>
 );
-const Back = ({ onClick }) => (
-    <button type="button" onClick={onClick} className="we-back font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">← Home</button>
-);
+/* The way home: a chevron in pixels, muted, in a 44px target. It used to be the
+   words "← Home", which sat on the same line as each screen's title and fought it. */
+const Back = ({ onClick }) => {
+    const rows = ['....#', '...#.', '..#..', '.#...', '..#..', '...#.', '....#'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <button type="button" onClick={onClick} aria-label="Home" className="we-back flex h-11 w-11 items-center justify-center text-textSecondary/70 transition-colors hover:text-accent">
+            <svg aria-hidden="true" viewBox="0 0 5 7" width="10" height="14" shapeRendering="crispEdges">
+                {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+            </svg>
+        </button>
+    );
+};
 
 export default function App() {
     const [screen, setScreen] = useState('home'); // home | play | collection | board | account | about
@@ -154,23 +165,27 @@ function HomeBoard({ user, onMore, onSignIn }) {
     );
 }
 
+/* Your Arcana: the same stage as the end of a run - triangles through the whole
+   deck, locked cards as a tease, a ? for the words - opening on the first card
+   you own, or the top of the deck if you own none yet. */
 function Collection() {
     const owned = collection();
-    const first = ARCANA.find((c) => owned[c.id]) || null;
-    const [current, setCurrent] = useState(first);
+    const have = Object.keys(owned).length;
+    const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
     return (
         <div className="pt-10">
             <h2 className="font-heading text-2xl font-bold tracking-tight">Your arcana</h2>
-            <p className="mt-1 font-heading text-base text-textSecondary">One card per run, by how it went. Rare ones need a particular kind of run.</p>
-            {current ? (
-                <div className="mt-6">
-                    <div key={current.id} className="glitch-in mx-auto w-[min(300px,80vw)]"><ArcanaCard card={current} /></div>
-                    <p className="mt-4 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{current.earn}{owned[current.id] > 1 ? ` · drawn ${owned[current.id]} times` : ''}</p>
-                </div>
-            ) : (
-                <p className="mt-10 text-center font-heading text-lg text-textSecondary">Nothing yet. Finish a run and draw your first card.</p>
-            )}
-            <ArcanaCollection owned={owned} current={current} onSelect={setCurrent} className="mt-8" />
+            <p className="mt-1 font-heading text-base text-textSecondary">
+                {have ? 'Cards for how a run went. Rare ones need a particular kind of run.' : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
+            </p>
+            <ArcanaStage owned={owned} stage={stage} setStage={setStage} className="mt-6" />
+            <ArcanaCollection
+                owned={owned}
+                current={ARCANA[stage]}
+                onSelect={(c) => setStage(Math.max(0, ARCANA.findIndex((a) => a.id === c.id)))}
+                browseLocked
+                className="mt-8"
+            />
         </div>
     );
 }

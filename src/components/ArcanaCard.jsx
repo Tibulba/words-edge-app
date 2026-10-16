@@ -77,6 +77,122 @@ export function ArcanaCard({ card, locked = false, className = '' }) {
     );
 }
 
+/* A triangle in pixels, the same 5 x 7 grid as the Play arrow on the home
+   screen, pointing left or right. */
+function PixelTri({ dir = 'right' }) {
+    const right = ['#....', '##...', '###..', '####.', '###..', '##...', '#....'];
+    const rows = dir === 'left' ? right.map((r) => [...r].reverse().join('')) : right;
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 5 7" width="14" height="20" shapeRendering="crispEdges">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
+    );
+}
+
+/* Can this device hover? Fine pointer + hover -> desktop; otherwise a phone. */
+function useHoverCapable() {
+    const [can, setCan] = useState(() => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+        const on = () => setCan(mq.matches);
+        mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
+    }, []);
+    return can;
+}
+
+/*
+ * The card's description behind a ?: its name, reading (only once earned),
+ * how it is earned, and how often it has come up. On a desktop it is a
+ * popover on hover; on a phone a tap opens an overlay, since there is no
+ * hover and a popover beside a thumb is cramped. Escape closes either.
+ */
+function Describe({ card, got, count }) {
+    const [open, setOpen] = useState(false);
+    const hover = useHoverCapable();
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => e.key === 'Escape' && setOpen(false);
+        window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+    }, [open]);
+    useEffect(() => { setOpen(false); }, [card.id]); // a new card on the stage closes the old note
+
+    const body = (
+        <>
+            <div className="font-data text-[11px] uppercase tracking-[0.2em] text-accent">{card.numeral} · {card.name}</div>
+            {got && <p className="mt-2 font-heading text-base leading-relaxed text-textPrimary">{card.reading}</p>}
+            <p className={`${got ? 'mt-3' : 'mt-2'} font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary`}>
+                {got ? card.earn : `Not yet · ${card.earn}`}{got && count > 1 ? ` · drawn ${count} times` : ''}
+            </p>
+        </>
+    );
+
+    return (
+        <div className="group absolute -right-3 -top-3 z-10">
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                aria-expanded={open}
+                aria-label={`About ${card.name}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight bg-background font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent"
+            >?</button>
+            {hover ? (
+                <div className={`absolute right-0 top-9 w-[260px] border border-surfaceLight bg-background p-4 text-left shadow-[0_12px_30px_rgba(0,0,0,0.6)] ${open ? 'block' : 'hidden group-hover:block'}`} role="note">
+                    {body}
+                </div>
+            ) : open && (
+                <div
+                    className="fixed inset-0 z-30 flex items-center justify-center bg-background/90 p-6 backdrop-blur-sm"
+                    onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
+                    role="dialog" aria-modal="true" aria-label={`About ${card.name}`}
+                >
+                    <div className="glitch-in w-full max-w-sm border border-surfaceLight bg-background p-6 text-left">
+                        <div className="mb-3 flex items-start justify-between gap-4">
+                            <div className="flex-1">{body}</div>
+                            <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="font-heading text-xl leading-none text-textSecondary hover:text-accent">✕</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/*
+ * The stage: one card of the whole arcana, with triangles to page through all
+ * of it (wrapping), a numeral and position beneath, and a ? for its words.
+ * Used at the end of a run (with the run's draws marked, and Share) and on
+ * the Your Arcana screen. Cards not yet earned show as a pixelated tease.
+ */
+export function ArcanaStage({ owned, stage, setStage, drawn = [], share = false, className = '' }) {
+    const shown = ARCANA[stage];
+    const got = !!owned[shown.id];
+    const isDrawn = drawn.some((a) => a.id === shown.id);
+    const step = (d) => setStage((i) => (i + d + ARCANA.length) % ARCANA.length);
+    const label = isDrawn ? (drawn.length > 1 ? `You drew ${drawn.length} cards` : 'You drew') : got ? '' : 'Not yet';
+    // The card owns its width; the triangles don't take any. On a phone they
+    // float over the card's edges (a 335px body can't fit a card and two
+    // buttons side by side without shrinking the card), and from sm: they
+    // sit just outside it, where the 480px body has the room.
+    const tri = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center justify-center bg-background/70 text-textSecondary transition-colors hover:text-accent sm:w-11 sm:bg-transparent';
+    return (
+        <div className={`text-center ${className}`}>
+            <p className={`min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] ${isDrawn ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
+            <div className="relative mx-auto mt-4 w-[min(300px,80vw)] sm:w-[380px]">
+                <div key={shown.id} className="glitch-in relative">
+                    <ArcanaCard card={shown} locked={!got} />
+                    <Describe card={shown} got={got} count={owned[shown.id] || 0} />
+                </div>
+                <button type="button" onClick={() => step(-1)} aria-label="Previous card" className={`${tri} left-0 sm:-left-12`}><PixelTri dir="left" /></button>
+                <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} right-0 sm:-right-12`}><PixelTri dir="right" /></button>
+            </div>
+            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shown.numeral} · {stage + 1} / {ARCANA.length}</p>
+            {share && got && <div className="mt-6 flex justify-center"><ShareArcana card={shown} /></div>}
+        </div>
+    );
+}
+
 /* Share control: opens the share sheet for the card's page. */
 export function ShareArcana({ card, className = '' }) {
     const [open, setOpen] = useState(false);
