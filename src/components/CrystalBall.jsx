@@ -23,9 +23,9 @@ import React, { useEffect, useRef } from 'react';
  * prefers-reduced-motion gets one still frame of each. A hidden tab stops.
  */
 
-const W = 192, H = 146;         // the ball canvas, in game pixels
+const W = 192, H = 186;         // the ball canvas, in game pixels: 90 of sky above the glass for the tail
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
-const CX = 96, CY = 86, R = 36; // the sphere
+const CX = 96, CY = 126, R = 36; // the sphere
 const FPS = 30;
 
 const VOID = [8, 8, 8];
@@ -72,23 +72,23 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // it climbs, so with the tall lobes it tapers into wisps. And nothing below
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
-    reach: 96, inside: 0.5, lap: 14, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.7, halo: 0.9, top: 0.85 },
+    reach: 96, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00007, phase: 0,
+    grip: { at: 12, width: 30, ring: 0.5, halo: 0.65, top: 0.85 },
     glow: { reach: 40, gain: 0.14 },
-    plume: { height: 50, width: 34, gain: 0.7 },
+    plume: { height: 88, width: 34, gain: 0.8, taper: 0.55 },
     flow: { turn: Math.PI * 2 / 150000, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
-    lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
+    lobe: { scale: 0.028, floor: 0.3, gain: 1.0, speed: 0.00008 },
     bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
     repel: 0.35,
 };
 const FRONT = {
-    reach: 70, inside: 0.8, lap: 11, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.75, halo: 0.75, top: 0.8 },
+    reach: 70, inside: 0.85, lap: 20, lapBase: 6, ridge: 0.55, scale: 0.05, drift: 0.00013, phase: 17.3,
+    grip: { at: 6, width: 22, ring: 0.55, halo: 0.5, top: 0.8 },
     glow: { reach: 24, gain: 0.24 },
-    plume: { height: 52, width: 22, gain: 0.78 },
+    plume: { height: 90, width: 22, gain: 0.7, taper: 0.55 },
     flow: { turn: -Math.PI * 2 / 95000, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
-    lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
-    bands: [[0.77, BONE], [0.5, RED], [0.36, BLOOD]],
+    lobe: { scale: 0.036, floor: 0.22, gain: 1.15, speed: 0.00014 },
+    bands: [[0.8, BONE], [0.5, RED], [0.36, BLOOD]],
     repel: 0.6,
 };
 
@@ -229,7 +229,12 @@ function bodyDist(x, y) {
 // One of the ball's clouds into an ImageData at the ball's resolution. It was
 // half resolution scaled 2x, which put 4px fog pixels beside a 2px ball; the
 // mismatch showed next to the glass.
-function renderCloud(buf, P, t, p) {
+// `grow` 0..1 is the birth. Each cell has a moment it appears: mostly its
+// lobe (the big shapes come one chunk at a time, in no particular order),
+// partly its distance from the body (nearer first). A uniform front from
+// the body popped out as a solid ring; this comes bit by bit.
+const GROW_REACH = 150;
+function renderCloud(buf, P, t, p, grow = 1) {
     const z = buf.data;
     const a = t * P.flow.turn, c = Math.cos(a), s = Math.sin(a);
     for (let fy = 0; fy < FH; fy++) {
@@ -253,7 +258,7 @@ function renderCloud(buf, P, t, p) {
             if (above > 0) {
                 const h = clamp01(above / P.plume.height);
                 const w = P.plume.width * (1 - 0.65 * h);
-                lick = (1 - h) * Math.exp(-((x - CX) ** 2) / (2 * w * w));
+                lick = (1 - h) ** P.plume.taper * Math.exp(-((x - CX) ** 2) / (2 * w * w)); // taper < 1: the tail carries further before it thins
                 const plume = lick * P.plume.gain;
                 if (plume > m) m = plume;
             }
@@ -261,12 +266,27 @@ function renderCloud(buf, P, t, p) {
             if (y > BASE_BOTTOM - 8) m *= clamp01(1 - (y - BASE_BOTTOM + 8) / 12);
             // fingers: lobes stretched tall
             const lobe = noise(x * P.lobe.scale * 1.7 + 3.7 + P.phase + t * P.lobe.speed, y * P.lobe.scale * 0.55 - t * P.lobe.speed * 1.6);
-            m *= P.lobe.floor + P.lobe.gain * lobe;
+            const lf = P.lobe.floor + P.lobe.gain * lobe;
+            m *= lf;
+            // the birth, chunk by chunk
+            if (grow < 1) {
+                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH);
+                m *= smooth(clamp01((grow * 1.15 - when) / 0.12));
+            }
             // The smoke laps over the body's edge - glass or base alike - but
             // never covers it: inside, it fades from full at the edge to nothing
             // `lap` pixels in, so the card, the stars and the base all read.
+            // On the body the lap has its own profile - full at the edge, gone
+            // `lap` in - rather than inheriting the ring, which has decayed by
+            // then; otherwise almost nothing survived the bright-only filter.
             const onBody = bd < 0;
-            if (onBody) m *= P.inside * smooth(clamp01((bd + P.lap) / P.lap));
+            // ... and only where a lobe is strong, so it crosses in chunks, not as a collar.
+            // The base gets a shallower lap than the glass: it is 24px tall, and
+            // the glass's lap would swallow it whole.
+            if (onBody) {
+                const lap = d < R ? P.lap : P.lapBase;
+                m = P.inside * smooth(clamp01((bd + lap) / lap)) * smooth(clamp01((lobe - 0.3) / 0.4));
+            }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
             const rp = repel(x, y, p, 44, P.repel);
@@ -275,7 +295,9 @@ function renderCloud(buf, P, t, p) {
             const ny = f.y * P.scale + f.wy - t * P.drift + rp.dy;
             // the corona: brighter the nearer the body - and it climbs the plume,
             // so the licks rise bright and taper dark toward their tips
-            const glow = P.glow.gain * Math.max(smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach)), 0.75 * lick * lick);
+            // (a little more on the body, so a lobe's chunk crosses the rim deeper than a sliver;
+            // the lobe gate above keeps it chunks, not a collar)
+            const glow = P.glow.gain * (onBody ? 1.5 : 1) * Math.max(smooth(clamp01(1 - Math.max(0, bd) / P.glow.reach)), 0.75 * lick * lick);
             const n = field(nx, ny, P.ridge) * m * rp.density + (m - 0.5) * 0.1 + glow;
 
             const col = cut(P.bands, n);
@@ -540,6 +562,10 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         size();
         draw(performance.now());
         if (still) { window.addEventListener('resize', onResize); return () => window.removeEventListener('resize', onResize); }
+        // the room fills behind the birth: the backdrop fades in once the smoke
+        // has begun. A Web Animation, not a CSS transition: a transition set and
+        // started in one effect never ran under StrictMode's double invocation.
+        const fade = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3600, delay: 1200, easing: 'ease', fill: 'both' });
         start();
         window.addEventListener('resize', onResize);
         window.addEventListener('pointermove', onMove, { passive: true });
@@ -547,6 +573,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         document.addEventListener('visibilitychange', onVis);
         return () => {
             stop();
+            fade.cancel();
             window.removeEventListener('resize', onResize);
             window.removeEventListener('pointermove', onMove);
             document.removeEventListener('pointerleave', onLeave);
@@ -568,6 +595,8 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         baseLayer.width = W; baseLayer.height = H;
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
+        // The ball starts clean; over BIRTH_MS the smoke comes out round it.
+        const BIRTH_MS = 4200, born = performance.now();
 
         function drawInside(cy, p) {
             if (art.current) {
@@ -608,7 +637,9 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             const p = pointer.current;
             const cy = CY;
 
-            renderCloud(back.buf, BACK, t, p);
+            const grow = still ? 1 : smooth(clamp01((t - born) / BIRTH_MS));
+            canvas.dataset.grow = grow.toFixed(2);
+            renderCloud(back.buf, BACK, t, p, grow);
             back.x.putImageData(back.buf, 0, 0);
             ctx.clearRect(0, 0, W, H);
             ctx.drawImage(back.c, 0, 0, W, H);
@@ -630,7 +661,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(CX, cy, R - 0.5, 0, Math.PI * 2); ctx.stroke();
 
-            renderCloud(front.buf, FRONT, t, p);
+            renderCloud(front.buf, FRONT, t, p, grow);
             front.x.putImageData(front.buf, 0, 0);
             ctx.drawImage(front.c, 0, 0, W, H);
 
