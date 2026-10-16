@@ -3,7 +3,7 @@ import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
 import { ARCANA, collection, history, lastUnlocked } from './game/arcana';
-import CrystalBall from './components/CrystalBall';
+import CrystalBall, { BALL_REVEAL_S } from './components/CrystalBall';
 import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
@@ -45,24 +45,25 @@ export default function App() {
     return (
         <div className="we-shell">
             <div className="we-body">
-            {/* The page glitches in, piece by piece: the ball, the mark, the line,
-                the buttons, the small type - the same entrance the cards use. */}
+            {/* The page glitches in, piece by piece - the mark, the line, the
+                buttons, the small type - the same entrance the cards use; the ball
+                comes last, on the beat its stars and its fire come up. */}
             <div className="text-center">
                 {/* the crystal ball: your last card through the glass, or potential */}
                 {/* the base dissolves toward its bottom; the wordmark is pulled up into
                     that fade so the type rises out of it rather than sitting on a shelf */}
-                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="glitch-in -mb-6" />
+                <CrystalBall card={lastUnlocked()} floorRef={playRef} className="glitch-in -mb-6" style={{ animationDelay: `${BALL_REVEAL_S}s` }} />
                 {/* the mark, centred on its own; the ? hangs off its right edge without moving it.
                     z-2: the ball's canvas (z-1) overlaps the top of the mark by the -mb-6, and
                     the mark must sit ON the base's fade, not under the fumes */}
-                <div className="glitch-in relative z-[2] mx-auto w-[360px] max-w-full" style={{ animationDelay: '0.14s' }}>
+                <div className="glitch-in relative z-[2] mx-auto w-[360px] max-w-full">
                     <WordsEdgeLogo className="wordmark-shadow h-auto w-full text-accent" />
                     <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-8 -top-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
                 </div>
-                <h1 className="glitch-in mt-6 font-heading text-3xl font-bold tracking-tight" style={{ animationDelay: '0.28s' }}><span className="outline-text">Type fast.</span> Think faster.</h1>
+                <h1 className="glitch-in mt-6 font-heading text-3xl font-bold tracking-tight" style={{ animationDelay: '0.14s' }}><span className="outline-text">Type fast.</span> Think faster.</h1>
             </div>
 
-            <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.42s' }}>
+            <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.28s' }}>
                 <Btn primary ref={playRef} onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
                     <Btn onClick={() => go('collection')}>
@@ -79,7 +80,7 @@ export default function App() {
             {played && <p className="mt-6 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Best {h.best.toLocaleString('en-GB')}</p>}
             {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} onSignIn={() => go('account')} />}
 
-            <div className="glitch-in mt-8 flex flex-col items-center gap-3" style={{ animationDelay: '0.56s' }}>
+            <div className="glitch-in mt-8 flex flex-col items-center gap-3" style={{ animationDelay: '0.42s' }}>
                 {played && hasCloud && (
                     <button type="button" onClick={() => go('account')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                         {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}

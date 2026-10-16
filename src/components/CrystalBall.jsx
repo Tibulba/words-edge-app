@@ -27,12 +27,13 @@ const W = 192, H = 216;         // the ball canvas, in game pixels: 120 of sky a
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
 const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
-// The opening, in strict order: the glass is dark and the air clear; the
-// stars (or the card) come up inside the glass and FINISH; then the fire
-// begins round it; and only once the fire is well established does the
-// room's haze fill in behind. (The fire's eased ramp shows its first strands
-// ~1s after T_FIRE.)
-const T_REVEAL = 500, T_INSIDE_MS = 900, T_FIRE = T_REVEAL + T_INSIDE_MS + 300, T_BACKDROP = T_FIRE + 2600;
+// The opening: the rest of the page glitches in first; at T_REVEAL the ball
+// glitches in WITH its stars (or card) fading up and its own fire beginning
+// round it (the fire's eased ramp shows its first strands ~1s later); only
+// once that fire is established does the room's haze fill in behind. App
+// gives the ball's wrapper a glitch-in delayed to T_REVEAL.
+const T_REVEAL = 600, T_INSIDE_MS = 900, T_FIRE = T_REVEAL, T_BACKDROP = T_FIRE + 2800;
+export const BALL_REVEAL_S = T_REVEAL / 1000;
 
 const VOID = [8, 8, 8];
 const DEEPER = [46, 9, 8];      // the backdrop's faintest band
@@ -464,7 +465,7 @@ function drawBase(ctx) {
     ctx.globalCompositeOperation = 'source-over';
 }
 
-export default function CrystalBall({ card = null, className = '', floorRef = null }) {
+export default function CrystalBall({ card = null, className = '', floorRef = null, style = null }) {
     const ballRef = useRef(null);
     const bgRef = useRef(null);
     const pointer = useRef(null);     // over the ball, in game pixels
@@ -680,7 +681,9 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             const p = pointer.current;
             const cy = CY;
 
-            const grow = still ? 1 : smooth(clamp01((t - born - HOLD_MS) / BIRTH_MS));
+            // ease-OUT: the first chunks come up with the stars, the last ones drift in slowly
+            const u = clamp01((t - born - HOLD_MS) / BIRTH_MS);
+            const grow = still ? 1 : 1 - (1 - u) * (1 - u);
             canvas.dataset.grow = grow.toFixed(2);
             renderCloud(back.buf, BACK, t, p, grow);
             back.x.putImageData(back.buf, 0, 0);
@@ -767,7 +770,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
                 className="pointer-events-none fixed left-1/2 top-0 -z-10 -translate-x-1/2"
                 style={{ imageRendering: 'pixelated' }}
             />
-            <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>
+            <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`} style={style || undefined}>
                 <canvas
                     ref={ballRef}
                     width={W}
