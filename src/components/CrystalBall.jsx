@@ -83,18 +83,18 @@ const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 // it climbs, so with the tall lobes it tapers into wisps. And nothing below
 // the base: the cloud is cut hard a few pixels under it.
 const BACK = {
-    reach: 104, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
-    grip: { at: 12, width: 30, ring: 0.5, halo: 0.85 }, ragged: 24, below: 0.45, standoff: 10, // behind the glass: strands all round, below too
+    reach: 112, inside: 0.6, lap: 18, lapBase: 6, ridge: 0.5, scale: 0.034, drift: 0.00016, phase: 0,
+    grip: { at: 12, width: 34, ring: 0.65, halo: 1.0 }, ragged: 24, below: 0.45, standoff: 10, // behind the glass: strands all round, below too
     glow: { reach: 40, gain: 0.14, mul: 1.6, add: 0.04 },
     plume: { height: 116, width: 34, gain: 0.85, taper: 0.42 },
     flow: { turn: 0, wScale: 0.025, wSpeed: 0.00011, wAmp: 0.9 },
-    lobe: { scale: 0.028, floor: 0.42, gain: 1.0, speed: 0.00008 },
-    bands: [[0.68, BLOOD], [0.47, DEEP], [0.31, DEEPER]],
+    lobe: { scale: 0.028, floor: 0.5, gain: 1.0, speed: 0.00008 },
+    bands: [[0.68, BLOOD], [0.43, DEEP], [0.26, DEEPER]],
     repel: 0.35,
 };
 const FRONT = {
     reach: 70, inside: 0.8, lap: 16, lapBase: 4, ridge: 0.55, scale: 0.05, drift: 0.00028, phase: 17.3,
-    grip: { at: 6, width: 22, ring: 0.3, halo: 0.55 }, ragged: 22, below: 0.8, standoff: 16,
+    grip: { at: 6, width: 22, ring: 0.3, halo: 0.55 }, ragged: 22, below: 0.8, standoff: 22,
     glow: { reach: 24, gain: 0.24, mul: 1.6, add: 0.05 },
     plume: { height: 118, width: 22, gain: 0.75, taper: 0.42 },
     flow: { turn: 0, wScale: 0.032, wSpeed: 0.00018, wAmp: 1.1 },
@@ -266,7 +266,9 @@ function renderCloud(buf, P, t, p, grow = 1) {
             m *= 1 - P.below * smooth(clamp01((y - CY) / (R + 14)));
             // and the smoke stands off the base's sides by `standoff`, so a tongue
             // beside the support sits out to the side rather than on its shoulder
-            if (y > BASE_TOP - 6 && bd > 0) m *= smooth(clamp01(bd / P.standoff));
+            // (the RAGGED distance: with the exact one the gap's edge ran straight
+            // and parallel to the support, a strand clipped neatly to it)
+            if (y > BASE_TOP - 6 && bd > 0) m *= smooth(clamp01((bdR + P.standoff * 0.5) / P.standoff));
             // the plume: wisps rising off the top of the glass, narrowing as they climb
             // The plume begins INSIDE the sphere (where the body rule discards it)
             // and ramps in over 18px, so it has no edge at the sphere's top - a
@@ -318,8 +320,8 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // the birth and showed from the first frame. The tongues come in the
             // back half of the birth (+0.45 on the body).
             if (grow < 1) {
-                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH) + (bd < 0 ? 0.45 : 0);
-                m *= smooth(clamp01((grow * 1.15 - when) / 0.12));
+                const when = 0.65 * (1 - lobe) + 0.35 * clamp01(Math.max(0, bd) / GROW_REACH) + (bd < 0 ? 0.55 : 0);
+                m *= smooth(clamp01((grow * 1.2 - when) / 0.22)); // each chunk fades up over ~a fifth of the birth, not pops
             }
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
@@ -629,7 +631,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
         // The ball starts clean; over BIRTH_MS the smoke comes out round it.
-        const BIRTH_MS = 4200, HOLD_MS = T_FIRE, born = performance.now(); // a clean beat, the glass, then the smoke
+        const BIRTH_MS = 6500, HOLD_MS = T_FIRE, born = performance.now(); // a clean beat, the glass, then the smoke - slowly
 
         function drawInside(cy, p, vis = 1) {
             if (art.current) {
