@@ -27,6 +27,10 @@ const W = 192, H = 216;         // the ball canvas, in game pixels: 120 of sky a
 const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
 const CX = 96, CY = 156, R = 36; // the sphere
 const FPS = 30;
+// The opening: the glass is dark and the air clear. At T_REVEAL the inside of
+// the glass (the card, or the stars) and the fire round it come up together;
+// a second later the room's haze begins to fill in behind.
+const T_REVEAL = 700, T_INSIDE_MS = 1100, T_BACKDROP = T_REVEAL + 1000;
 
 const VOID = [8, 8, 8];
 const DEEPER = [46, 9, 8];      // the backdrop's faintest band
@@ -260,12 +264,17 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // thin below the sphere's centre: fire goes up, and the base stays mostly clear
             m *= 1 - P.below * smooth(clamp01((y - CY) / (R + 14)));
             // the plume: wisps rising off the top of the glass, narrowing as they climb
-            const above = CY - R - y;
+            // The plume begins INSIDE the sphere (where the body rule discards it)
+            // and ramps in over 18px, so it has no edge at the sphere's top - a
+            // hard start there drew a straight cut across the flame. Its axis
+            // wanders a little, so it is not a symmetric spike.
+            const above = (CY - R * 0.4) - y;
             let lick = 0; // how much this cell is in the plume, for the glow below
             if (above > 0) {
-                const h = clamp01(above / P.plume.height);
+                const h = clamp01(above / (P.plume.height + R * 0.6));
                 const w = P.plume.width * (1 - 0.65 * h);
-                lick = (1 - h) ** P.plume.taper * Math.exp(-((x - CX) ** 2) / (2 * w * w)); // taper < 1: the tail carries further before it thins
+                const axis = CX + (noise(t * 0.00018 + 7.7, 3.3 + h * 2.5) - 0.5) * 22;
+                lick = smooth(clamp01(above / 18)) * (1 - h) ** P.plume.taper * Math.exp(-((x - axis) ** 2) / (2 * w * w));
                 const plume = lick * P.plume.gain;
                 if (plume > m) m = plume;
             }
@@ -573,7 +582,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         // the room fills behind the birth: the backdrop fades in once the smoke
         // has begun. A Web Animation, not a CSS transition: a transition set and
         // started in one effect never ran under StrictMode's double invocation.
-        const fade = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3600, delay: 1200, easing: 'ease', fill: 'both' });
+        const fade = canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3600, delay: T_BACKDROP, easing: 'ease', fill: 'both' });
         start();
         window.addEventListener('resize', onResize);
         window.addEventListener('pointermove', onMove, { passive: true });
@@ -604,18 +613,18 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         drawBase(baseLayer.getContext('2d'));
         let frame = 0, last = 0, raf = 0;
         // The ball starts clean; over BIRTH_MS the smoke comes out round it.
-        const BIRTH_MS = 4200, HOLD_MS = 900, born = performance.now(); // a clean beat, then the smoke
+        const BIRTH_MS = 4200, HOLD_MS = T_REVEAL, born = performance.now(); // a clean beat, then the smoke
 
-        function drawInside(cy, p) {
+        function drawInside(cy, p, vis = 1) {
             if (art.current) {
                 let reveal = 0.55;
                 if (p) reveal = 0.55 + 0.45 * clamp01(1 - Math.hypot(p.x - CX, p.y - cy) / (R * 1.6));
                 const a = art.current;
                 const scale = (R * 2 * 1.15) / a.height;
                 const w = a.width * scale, h = a.height * scale;
-                ctx.globalAlpha = reveal;
+                ctx.globalAlpha = reveal * vis;
                 ctx.drawImage(a, CX - w / 2, cy - h / 2, w, h);
-                ctx.globalAlpha = 1;
+                ctx.globalAlpha = vis;
                 const g = ctx.createRadialGradient(CX, cy, R * 0.45, CX, cy, R);
                 g.addColorStop(0, 'rgba(8,8,8,0)'); g.addColorStop(1, 'rgba(8,8,8,0.9)');
                 ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -656,7 +665,9 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
             ctx.save();
             ctx.beginPath(); ctx.arc(CX, cy, R, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = rgb(VOID); ctx.fillRect(0, 0, W, H);
-            drawInside(cy, p);
+            const vis = still ? 1 : smooth(clamp01((t - born - T_REVEAL) / T_INSIDE_MS));
+            canvas.dataset.vis = vis.toFixed(2);
+            ctx.globalAlpha = vis; drawInside(cy, p, vis); ctx.globalAlpha = 1;
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, 0, W, H);
