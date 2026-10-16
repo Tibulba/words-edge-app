@@ -1,56 +1,70 @@
 import React, { useEffect, useRef } from 'react';
 
 /*
- * The crystal ball on the home screen. A sphere in a chunky block of a base,
- * in fumes, drawn on a 128 x 132 canvas and scaled up with smoothing off, so
- * it is pixel art by construction. Inside the glass: the last card you
- * unlocked, pixelated; or, before you have one, stars and a sparkle -
- * nothing but potential. The wordmark sits on the base, just below.
+ * The crystal ball on the home screen, and the weather around it.
  *
- * Two clouds, for depth. A back cloud behind everything: darker, bigger
- * blobs, slower, bleeding out to the canvas edges. A front cloud over
- * everything, ball included: brighter, quicker, thinner, drawn plainly on top
- * so fumes cross the glass. Both are flat shapes with grain, like a
- * screenprint: a noise field cut into bands, its reach broken into lobes by a
- * slower noise so it reads as puffs and tendrils. Fog is computed at half
- * resolution and scaled up - chunkier, and a quarter of the work on a phone.
- * Move the pointer through it and it parts; near the glass, the card sharpens.
+ * Two canvases. The BALL: a sphere in a short block of a base, on a 192 x 146
+ * canvas scaled up with smoothing off, so it is pixel art by construction.
+ * Inside the glass, the last card you unlocked, pixelated; or stars and a
+ * sparkle - nothing but potential. The wordmark is pulled up into the base,
+ * which dissolves toward its foot.
  *
- * prefers-reduced-motion gets one still frame. A hidden tab stops the loop.
+ * The BACKDROP: haze for the whole screen, a fixed canvas behind everything.
+ * Faint and very dark nearly everywhere, denser and a shade brighter as it
+ * nears the ball - it reads the ball's position each frame - so the eye is
+ * led in. Around the ball itself a smaller, brighter cloud finishes the job,
+ * mostly beside and above the glass, little of it across it.
+ *
+ * All of it is flat shapes with grain, like a screenprint: noise cut into
+ * bands, its reach broken into lobes by a slower noise so it reads as puffs
+ * and tendrils. Fog is computed on coarse cells and scaled up. The pointer
+ * parts the haze, on both layers; near the glass, the card sharpens.
+ *
+ * prefers-reduced-motion gets one still frame of each. A hidden tab stops.
  */
 
-// Room for the fumes: the sphere stays 36 wide but gets 60px of canvas either
-// side and 50px above, so the haze isn't cropped by the frame.
-const W = 192, H = 146;         // canvas, in game pixels
-const FW = 96, FH = 73;         // fog is computed at half resolution
+const W = 192, H = 146;         // the ball canvas, in game pixels
+const FW = 96, FH = 73;         // its fog is computed at half resolution
 const CX = 96, CY = 86, R = 36; // the sphere
 const FPS = 30;
 
 const VOID = [8, 8, 8];
-const DEEP = [84, 14, 12];      // the back cloud's darkest band
+const DEEPER = [46, 9, 8];      // the backdrop's faintest band
+const DEEP = [84, 14, 12];
 const BLOOD = [122, 20, 16];
 const RED = [212, 60, 29];
 const BONE = [234, 234, 234];
 const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
 
-// The two clouds. `reach` is how far from the sphere's centre fog may live,
-// `below` how fast it thins under the sphere, `inside` its density over the
-// glass, `lobe` the slow noise that breaks the field into puffs, `bands` the
-// cuts from brightest down.
-// Lobe floors stay well above zero: the slow noise shapes the fog, it doesn't
-// delete it. A first cut gated to 0.15 left confetti - isolated cells, 34 of
-// them on the glass - where fumes should be a continuous mass with soft holes.
+// The ball's two clouds. `inside` is how much falls across the glass - kept
+// low on both now the backdrop carries the atmosphere; the glass should read.
 const BACK = {
-    reach: 100, below: 0.35, inside: 0.5, scale: 0.034, drift: 0.00022, swirl: 0.10, phase: 0,
+    reach: 90, below: 0.35, inside: 0.3, scale: 0.034, drift: 0.00022, swirl: 0.10, phase: 0,
     lobe: { scale: 0.028, floor: 0.45, gain: 0.9, speed: 0.00008 },
     bands: [[0.6, RED], [0.44, BLOOD], [0.31, DEEP]],
     repel: 0.5,
 };
 const FRONT = {
-    reach: 80, below: 0.9, inside: 0.85, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
+    reach: 76, below: 0.9, inside: 0.55, scale: 0.05, drift: 0.0004, swirl: 0.14, phase: 17.3,
     lobe: { scale: 0.036, floor: 0.4, gain: 1.1, speed: 0.00014 },
     bands: [[0.56, BONE], [0.42, RED], [0.34, BLOOD]],
     repel: 1.0,
+};
+
+// The screen-wide backdrop. `ambient` is haze everywhere; `focusGain` is how
+// much more there is at the ball, falling off over `focusRadius` ball-widths.
+// The focus radius is a fraction of a ball-width, and that matters: at 1.15
+// ball-widths it spanned the whole upper screen on a phone, so the haze was as
+// dense in the far corner as at the glass - a gradient toward the top, not
+// toward the ball. Ambient is high enough that the faintest band covers most
+// of the screen, which is the point of it.
+const BACKDROP = {
+    cellPx: 5, maxCols: 160, fps: 15,
+    ambient: 0.4, focusGain: 0.7, focusRadius: 0.5,
+    scale: 0.07, drift: 0.00012, swirl: 0.08,
+    lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
+    bands: [[0.7, RED], [0.56, BLOOD], [0.44, DEEP], [0.28, DEEPER]],
+    repel: 0.6,
 };
 
 // ── Noise ───────────────────────────────────────────────────────────────────
@@ -71,17 +85,32 @@ function fbm(x, y) {
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-// One cloud into an ImageData, at fog resolution. Coordinates are mapped to
-// game pixels for the mask and the pointer, so both layers agree on where the
-// sphere is.
+// Part the field around the pointer: push the sample coordinates away and
+// thin the density. `p` and (x, y) in the same units.
+function repel(x, y, p, radius, strength) {
+    if (!p) return { dx: 0, dy: 0, density: 1 };
+    const px = x - p.x, py = y - p.y;
+    const pd = Math.sqrt(px * px + py * py);
+    if (pd >= radius) return { dx: 0, dy: 0, density: 1 };
+    const v = (1 - pd / radius) * strength;
+    const k = (v * 1.6) / (pd || 1);
+    return { dx: px * k * 0.08, dy: py * k * 0.08, density: 1 - v * 0.7 };
+}
+
+function cut(bands, n) {
+    for (const [c, col] of bands) if (n > c) return col;
+    return null;
+}
+
+// One of the ball's clouds into an ImageData at fog resolution; coordinates
+// mapped to game pixels so the mask and the pointer agree on the sphere.
 function renderCloud(buf, P, t, p) {
     const z = buf.data;
     for (let fy = 0; fy < FH; fy++) {
         for (let fx = 0; fx < FW; fx++) {
             const i = (fy * FW + fx) * 4;
             const x = fx * 2 + 1, y = fy * 2 + 1;
-            const dx = x - CX, dy = y - CY;
-            const d = Math.sqrt(dx * dx + dy * dy);
+            const d = Math.hypot(x - CX, y - CY);
 
             let m = clamp01((R + P.reach - d) / P.reach);
             if (y > CY + 10) m *= clamp01(1 - ((y - CY - 10) / (R + 40)) * P.below);
@@ -90,25 +119,55 @@ function renderCloud(buf, P, t, p) {
             if (d < R) m *= P.inside;
             if (m <= 0.02) { z[i + 3] = 0; continue; }
 
-            let nx = x * P.scale + P.phase + P.swirl * Math.sin(t * 0.0007 + y * 0.07);
-            let ny = y * P.scale - t * P.drift;
-            let density = 1;
-            if (p) {
-                const px = x - p.x, py = y - p.y;
-                const pd = Math.sqrt(px * px + py * py);
-                if (pd < 32) {
-                    const v = (1 - pd / 32) * P.repel;
-                    const k = (v * 1.6) / (pd || 1);
-                    nx += px * k * 0.08; ny += py * k * 0.08;
-                    density -= v * 0.7;
-                }
-            }
-            const n = fbm(nx, ny) * m * density + (m - 0.5) * 0.1;
+            const rp = repel(x, y, p, 32, P.repel);
+            const nx = x * P.scale + P.phase + P.swirl * Math.sin(t * 0.0007 + y * 0.07) + rp.dx;
+            const ny = y * P.scale - t * P.drift + rp.dy;
+            const n = fbm(nx, ny) * m * rp.density + (m - 0.5) * 0.1;
 
-            let col = null;
-            for (const [cut, c] of P.bands) { if (n > cut) { col = c; break; } }
+            const col = cut(P.bands, n);
             if (!col) { z[i + 3] = 0; continue; }
             z[i] = col[0]; z[i + 1] = col[1]; z[i + 2] = col[2]; z[i + 3] = 255;
+        }
+    }
+}
+
+// The backdrop into an ImageData of cols x rows cells. `focus` is the ball's
+// centre and radius in cell units; `p` the pointer in cell units or null.
+function renderBackdrop(buf, cols, rows, t, focus, p, frame) {
+    const z = buf.data;
+    const P = BACKDROP;
+    for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+            const i = (y * cols + x) * 4;
+            const fd = focus ? Math.hypot(x - focus.x, y - focus.y) / focus.r : 2;
+            let m = P.ambient + P.focusGain * clamp01(1 - fd);
+            const lobe = noise(x * P.lobe.scale + 1.3 + t * P.lobe.speed, y * P.lobe.scale - t * P.lobe.speed * 1.4);
+            m *= P.lobe.floor + P.lobe.gain * lobe;
+            m *= 0.7 + 0.3 * clamp01(1 - y / rows); // a little thinner toward the foot of the screen, never gone
+            if (m <= 0.02) { z[i + 3] = 0; continue; }
+
+            const rp = repel(x, y, p, 10, P.repel);
+            const nx = x * P.scale + P.swirl * Math.sin(t * 0.0005 + y * 0.05) + rp.dx;
+            const ny = y * P.scale - t * P.drift + rp.dy;
+            // Additive, not multiplied: the mask shifts the whole field up or down.
+            // Faint regions (m ~ 0.3) still put about half their cells into the
+            // lowest band; the ball's focus lifts the field into the brighter
+            // ones. Multiplying, as the ball's clouds do, caps faint regions at
+            // ~0.13 - below every cut - so ambient haze could never appear.
+            const n = fbm(nx, ny) * rp.density + (m - 0.5);
+
+            let col = cut(P.bands, n);
+            if (!col) { z[i + 3] = 0; continue; }
+            // Brightness belongs at the ball. Below it the haze keeps to the two
+            // faint bands, so the buttons and the small type sit on something
+            // dark enough to read against.
+            if (focus && y > focus.y + focus.r * 0.6 && (col === RED || col === BLOOD)) col = DEEP;
+            // light grain, so the big cells don't read as flat
+            const g = (hash(x + frame * 7, y + frame * 13) - 0.5) * 14;
+            z[i] = Math.max(0, Math.min(255, col[0] + g));
+            z[i + 1] = Math.max(0, Math.min(255, col[1] + g));
+            z[i + 2] = Math.max(0, Math.min(255, col[2] + g));
+            z[i + 3] = 255;
         }
     }
 }
@@ -129,10 +188,9 @@ function sparkle(ctx, x, y, r, inner = 0.28) {
 // narrower at the top, drawn behind the sphere so the glass overlaps its
 // shoulders. Void with a blood edge and a few bone scratches, like grain -
 // and it dissolves toward its bottom, so the wordmark laid over it rises
-// out of it rather than standing on a shelf. Render it to its own layer:
-// the fade erases with destination-out, which would eat the back cloud if
-// drawn straight onto the main canvas.
-const BASE_TOP = CY + R - 6, BASE_BOTTOM = CY + R + 18; // 88 .. 112
+// out of it. Rendered to its own layer: the fade erases with
+// destination-out, which would eat the cloud behind it on the main canvas.
+const BASE_TOP = CY + R - 6, BASE_BOTTOM = CY + R + 18;
 function drawBase(ctx) {
     const top = BASE_TOP, bottom = BASE_BOTTOM;
     const tw = 30, bw = 40, r = 6;
@@ -149,14 +207,12 @@ function drawBase(ctx) {
     ctx.quadraticCurveTo(CX - tw, top, CX - tw + r, top);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    // grain
     ctx.strokeStyle = rgb(BONE); ctx.lineWidth = 1; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(CX - tw + 3, top + 5); ctx.lineTo(CX - bw + 6, bottom - 3); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(CX - 14, bottom - 3); ctx.quadraticCurveTo(CX - 3, top + 8, CX + 9, bottom - 3); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(CX + 18, top + 6); ctx.lineTo(CX + 23, bottom - 4); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(CX + 29, top + 10); ctx.lineTo(CX + 32, bottom - 6); ctx.stroke();
 
-    // the dissolve: solid through the top third, gone by the bottom edge
     const g = ctx.createLinearGradient(0, top + 7, 0, bottom);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
     ctx.globalCompositeOperation = 'destination-out';
@@ -165,8 +221,9 @@ function drawBase(ctx) {
 }
 
 export default function CrystalBall({ card = null, className = '' }) {
-    const canvasRef = useRef(null);
-    const pointer = useRef(null);
+    const ballRef = useRef(null);
+    const bgRef = useRef(null);
+    const pointer = useRef(null);     // over the ball, in game pixels
     const art = useRef(null);
 
     // The card's art, downsampled once to something the sphere can hold.
@@ -188,19 +245,84 @@ export default function CrystalBall({ card = null, className = '' }) {
         return () => { img.onload = null; };
     }, [card?.art]);
 
+    // ── The backdrop ────────────────────────────────────────────────────────
     useEffect(() => {
-        const canvas = canvasRef.current;
+        const canvas = bgRef.current;
+        if (!canvas) return undefined;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let cols = 0, rows = 0, cellPx = BACKDROP.cellPx, buf = null, frame = 0, last = 0, raf = 0;
+        let bp = null; // pointer, in cell units
+
+        function size() {
+            cols = Math.min(BACKDROP.maxCols, Math.max(48, Math.floor(window.innerWidth / BACKDROP.cellPx)));
+            cellPx = window.innerWidth / cols;
+            rows = Math.ceil(window.innerHeight / cellPx);
+            canvas.width = cols; canvas.height = rows;
+            buf = ctx.createImageData(cols, rows);
+        }
+
+        // Where the sphere is on screen right now, in cell units.
+        function focus() {
+            const b = ballRef.current;
+            if (!b) return null;
+            const r = b.getBoundingClientRect();
+            if (!r.width) return null;
+            return {
+                x: (r.left + r.width * (CX / W)) / cellPx,
+                y: (r.top + r.height * (CY / H)) / cellPx,
+                r: (r.width * BACKDROP.focusRadius) / cellPx,
+            };
+        }
+
+        function draw(t) {
+            frame++;
+            const f = focus();
+            // where the renderer thinks the ball is, in cells - readable from devtools
+            canvas.dataset.focus = f ? `${f.x.toFixed(1)},${f.y.toFixed(1)},${f.r.toFixed(1)}` : 'none';
+            renderBackdrop(buf, cols, rows, t, f, bp, frame);
+            ctx.putImageData(buf, 0, 0);
+        }
+        function loop(t) {
+            if (t - last >= 1000 / BACKDROP.fps) { last = t; draw(t); }
+            raf = requestAnimationFrame(loop);
+        }
+        const start = () => { if (!still && !raf) raf = requestAnimationFrame(loop); };
+        const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+        const onVis = () => (document.hidden ? stop() : start());
+        const onResize = () => { size(); draw(performance.now()); };
+        const onMove = (e) => { bp = { x: e.clientX / cellPx, y: e.clientY / cellPx }; };
+        const onLeave = () => { bp = null; };
+
+        size();
+        draw(performance.now());
+        if (still) { window.addEventListener('resize', onResize); return () => window.removeEventListener('resize', onResize); }
+        start();
+        window.addEventListener('resize', onResize);
+        window.addEventListener('pointermove', onMove, { passive: true });
+        document.addEventListener('pointerleave', onLeave);
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+            stop();
+            window.removeEventListener('resize', onResize);
+            window.removeEventListener('pointermove', onMove);
+            document.removeEventListener('pointerleave', onLeave);
+            document.removeEventListener('visibilitychange', onVis);
+        };
+    }, []);
+
+    // ── The ball ────────────────────────────────────────────────────────────
+    useEffect(() => {
+        const canvas = ballRef.current;
         if (!canvas) return undefined;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.imageSmoothingEnabled = false;
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        // Each cloud is computed small, put to its own small canvas, and drawn
-        // scaled up with smoothing off.
         const mk = () => { const c = document.createElement('canvas'); c.width = FW; c.height = FH; const x = c.getContext('2d'); return { c, x, buf: x.createImageData(FW, FH) }; };
         const back = mk(), front = mk();
-        // The base is static, so it is drawn once to its own layer; its
-        // dissolve erases with destination-out, which must not touch the clouds.
         const baseLayer = document.createElement('canvas');
         baseLayer.width = W; baseLayer.height = H;
         drawBase(baseLayer.getContext('2d'));
@@ -245,20 +367,16 @@ export default function CrystalBall({ card = null, className = '' }) {
             const p = pointer.current;
             const cy = CY;
 
-            // 1. The back cloud, behind everything.
             renderCloud(back.buf, BACK, t, p);
             back.x.putImageData(back.buf, 0, 0);
             ctx.clearRect(0, 0, W, H);
             ctx.drawImage(back.c, 0, 0, W, H);
 
-            // 2. The base, then the sphere sitting in it.
             ctx.drawImage(baseLayer, 0, 0);
             ctx.save();
             ctx.beginPath(); ctx.arc(CX, cy, R, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = rgb(VOID); ctx.fillRect(0, 0, W, H);
             drawInside(cy, p);
-            // crescent: a white lune at the upper-right rim, drawn as a shape so it
-            // paints only the sliver and never wipes what's inside the glass
             ctx.save();
             ctx.beginPath();
             ctx.rect(0, 0, W, H);
@@ -271,12 +389,10 @@ export default function CrystalBall({ card = null, className = '' }) {
             ctx.strokeStyle = rgb(BLOOD); ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(CX, cy, R - 0.5, 0, Math.PI * 2); ctx.stroke();
 
-            // 3. The front cloud, plainly over the lot - glass included.
             renderCloud(front.buf, FRONT, t, p);
             front.x.putImageData(front.buf, 0, 0);
             ctx.drawImage(front.c, 0, 0, W, H);
 
-            // 4. Grain over everything, re-rolled each frame.
             const all = ctx.getImageData(0, 0, W, H), px = all.data;
             for (let i = 0; i < px.length; i += 4) {
                 if (px[i + 3] === 0) continue;
@@ -310,21 +426,31 @@ export default function CrystalBall({ card = null, className = '' }) {
     };
 
     return (
-        <div className={`mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>
+        <>
             <canvas
-                ref={canvasRef}
-                width={W}
-                height={H}
-                data-mode={card ? 'card' : 'potential'}
-                role="img"
-                aria-label={card ? `A crystal ball on its base, holding your last card, ${card.name}` : 'A crystal ball on its base, empty for now'}
-                onPointerMove={(e) => { pointer.current = toGame(e); }}
-                onPointerDown={(e) => { pointer.current = toGame(e); }}
-                onPointerLeave={() => { pointer.current = null; }}
-                onPointerCancel={() => { pointer.current = null; }}
-                className="block h-auto w-full touch-none select-none"
+                ref={bgRef}
+                data-layer="backdrop"
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 z-0 h-full w-full"
                 style={{ imageRendering: 'pixelated' }}
             />
-        </div>
+            <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`}>
+                <canvas
+                    ref={ballRef}
+                    width={W}
+                    height={H}
+                    data-mode={card ? 'card' : 'potential'}
+                    data-layer="ball"
+                    role="img"
+                    aria-label={card ? `A crystal ball on its base, holding your last card, ${card.name}` : 'A crystal ball on its base, empty for now'}
+                    onPointerMove={(e) => { pointer.current = toGame(e); }}
+                    onPointerDown={(e) => { pointer.current = toGame(e); }}
+                    onPointerLeave={() => { pointer.current = null; }}
+                    onPointerCancel={() => { pointer.current = null; }}
+                    className="block h-auto w-full touch-none select-none"
+                    style={{ imageRendering: 'pixelated' }}
+                />
+            </div>
+        </>
     );
 }

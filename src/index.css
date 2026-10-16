@@ -49,4 +49,6 @@
    middle of the screen, on a watch or a monitor alike; the way home stays pinned at the top */
 .we-shell { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
 .we-shell > .we-back { position: fixed; top: max(16px, env(safe-area-inset-top)); left: 20px; z-index: 5; }
-.we-shell > .we-body { width: 100%; }
+/* The body stacks above the home screen's fixed haze backdrop (z 0); a fixed
+   element would otherwise paint over static content. */
+.we-shell > .we-body { width: 100%; position: relative; z-index: 1; }
