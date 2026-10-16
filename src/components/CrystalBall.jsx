@@ -24,7 +24,7 @@ import React, { useEffect, useRef } from 'react';
  */
 
 const W = 192, H = 146;         // the ball canvas, in game pixels
-const FW = 96, FH = 73;         // its fog is computed at half resolution
+const FW = W, FH = H;           // its fog is computed at the ball's own resolution: one fog pixel = one ball pixel
 const CX = 96, CY = 86, R = 36; // the sphere
 const FPS = 30;
 
@@ -158,15 +158,16 @@ function cut(bands, n) {
     return null;
 }
 
-// One of the ball's clouds into an ImageData at fog resolution; coordinates
-// mapped to game pixels so the mask and the pointer agree on the sphere.
+// One of the ball's clouds into an ImageData at the ball's resolution. It was
+// half resolution scaled 2x, which put 4px fog pixels beside a 2px ball; the
+// mismatch showed next to the glass.
 function renderCloud(buf, P, t, p) {
     const z = buf.data;
     const a = t * P.flow.turn, c = Math.cos(a), s = Math.sin(a);
     for (let fy = 0; fy < FH; fy++) {
         for (let fx = 0; fx < FW; fx++) {
             const i = (fy * FW + fx) * 4;
-            const x = fx * 2 + 1, y = fy * 2 + 1;
+            const x = fx, y = fy;
             const d = Math.hypot(x - CX, y - CY);
 
             let m = clamp01((R + P.reach - d) / P.reach);
