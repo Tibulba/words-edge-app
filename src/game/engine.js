@@ -202,16 +202,76 @@ export function multiplierFor(constraintCount) {
     return Math.pow(5, Math.max(0, constraintCount));
 }
 
-// The first few cards are a warm-up, so people get into the flow before the
-// game asks anything of them: a concrete, everyday category (no "reason to be
-// late" or "something expensive"), always STARTS WITH, and a letter with at
-// least two well-known answers, so the first thing that comes to mind is
-// usually right. No extra constraints, which the ramp below guarantees anyway.
-const WARMUP_CARDS = 5;
-const WARMUP_PROMPTS = ['Animals', 'Fruit', 'Countries', 'Food', 'Vegetables', 'Clothing', 'Sports', 'Jobs'];
+// ── The ramp ────────────────────────────────────────────────────────────────
+//
+// Two different axes, deliberately treated differently.
+//
+// TENSION is smooth. The prompt pool widens a tier at a time, the letter rule
+// slides from all-STARTS toward half, and the drain tightens a few ms per
+// card. A run at 1x is already climbing before the multiplier ever moves.
+//
+// PAYOFF is stepped. Extra rules arrive at fixed thresholds and the multiplier
+// is 5^n, so crossing a threshold is a felt jump in points rather than a
+// drift. Smoothing this would be the wrong fix: the step IS the reward. The
+// gaps double (8, then 16) so the time between jumps feels exponential too.
 
+export const WARMUP_CARDS = 5;  // tier-1 prompts, STARTS WITH, no extra rules
+export const RULE_2_AT = 8;     // second rule, 5x
+export const RULE_3_AT = 16;    // third rule, 25x
+
+// How hard a prompt is to answer cold. 1: concrete, instant recall. 2: concrete
+// but narrower, or a physical property you can picture. 3: situational or
+// abstract, needs a lateral step. Anything unlisted is a 2.
+const TIER = {
+    1: ['Animals', 'Fruit', 'Food', 'Vegetables', 'Clothing', 'Countries', 'Sports', 'Jobs',
+        'Colours', 'Body', 'Vehicles', 'Drinks', 'Desserts', 'Weather', 'Birds', 'Rooms', 'Furniture', 'Toys'],
+    3: ['late_excuse', 'expensive', 'smelly', 'sticky', 'tech', 'scary', 'sleepy', 'wedding',
+        'beach', 'toolbox', 'pizza', 'garden', 'winter', 'wallet'],
+};
+const tierOf = (p) => (TIER[1].includes(p.val) ? 1 : TIER[3].includes(p.val) ? 3 : 2);
+
+// 0 -> 1 across [from, to], clamped.
+const ramp = (x, from, to) => Math.min(1, Math.max(0, (x - from) / (to - from)));
+
+// The deck for this point in the run. Tier 1 is always in. Tier 2 phases in
+// over cards 5-9 and tier 3 over 10-15, each by a rising chance of being
+// admitted on this deal — so the average difficulty of the prompt climbs
+// rather than stepping the moment a tier is "unlocked".
+function deckFor(rng, cardsCleared) {
+    const tiers = new Set([1]);
+    if (rng() < ramp(cardsCleared, WARMUP_CARDS - 1, 9)) tiers.add(2);
+    if (rng() < ramp(cardsCleared, 9, 15)) tiers.add(3);
+    return PROMPTS.filter((p) => tiers.has(tierOf(p)));
+}
+
+// Letter rule odds. All STARTS WITH on the first standard card, sliding to half
+// by card 16; CONTAINS takes more of the remainder than ENDS WITH early on,
+// because any position is easier than the last one.
+function pickRule(rng, cardsCleared) {
+    const t = Math.min(1, Math.max(0, (cardsCleared - WARMUP_CARDS) / (RULE_3_AT - WARMUP_CARDS)));
+    const pStart = 1 - 0.5 * t;          // 1.0 -> 0.5
+    const pContains = (1 - pStart) * 0.6; // the easier of the other two gets more
+    const roll = rng();
+    if (roll < pStart) return LETTER_RULES[0];
+    if (roll < pStart + pContains) return LETTER_RULES[2];
+    return LETTER_RULES[1];
+}
+
+// Milliseconds per tick of the drain. Bigger multiplier, slower tick, so a
+// card is always worth roughly the same stretch of nerve; and the whole thing
+// tightens a little with every card cleared, down to a floor.
+export function tickMsFor(multiplier, cardsCleared = 0) {
+    const scale = multiplier >= 25 ? 3 : multiplier >= 5 ? 2 : 1;
+    const base = Math.max(140, 200 - 4 * Math.max(0, cardsCleared - WARMUP_CARDS));
+    return base * scale;
+}
+
+// The first few cards are a warm-up, so people get into the flow before the
+// game asks anything of them: a tier-1 category, always STARTS WITH, and a
+// letter with at least two well-known answers, so the first thing that comes
+// to mind is usually right. No extra constraints.
 function drawWarmupCard(rng, recent = []) {
-    const easy = PROMPTS.filter((p) => WARMUP_PROMPTS.includes(p.val));
+    const easy = PROMPTS.filter((p) => tierOf(p) === 1);
     const prompt = pickPrompt(rng, easy, recent);
 
     // Curated common answers that the dictionary also accepts, short and single-word.
@@ -260,7 +320,8 @@ function pickPrompt(rng, list, recent) {
 }
 
 function drawStandardCard(rng, cardsCleared, recent = []) {
-    const prompt = pickPrompt(rng, PROMPTS, recent);
+    // The tiers admitted on this deal; the pool widens as the run goes on.
+    const prompt = pickPrompt(rng, deckFor(rng, cardsCleared), recent);
 
     let pool = targetPool(prompt);
     if (!pool.length) pool = ['apple'];
@@ -276,9 +337,8 @@ function drawStandardCard(rng, cardsCleared, recent = []) {
 
     const target = (candidates[Math.floor(rng() * candidates.length)] || 'apple').toLowerCase().trim();
 
-    // Letter rule: STARTS WITH half the time, then ENDS WITH, then CONTAINS.
-    const roll = rng();
-    const rule = roll < 0.5 ? LETTER_RULES[0] : roll < 0.75 ? LETTER_RULES[1] : LETTER_RULES[2];
+    // Letter rule: slides from all STARTS WITH toward half as the run goes on.
+    const rule = pickRule(rng, cardsCleared);
 
     const letters = target.replace(/[^a-z]/g, '');
     let letter;
@@ -297,13 +357,14 @@ function drawStandardCard(rng, cardsCleared, recent = []) {
     const constraints = [];
     const solvable = EXTRA_CONSTRAINTS.filter((c) => c.check(target) && compatible(c, active));
 
-    // Difficulty ramps: a second rule from card 5, a third from card 10.
-    if (cardsCleared >= 5 && solvable.length) {
+    // The payoff steps: a second rule at RULE_2_AT, a third at RULE_3_AT.
+    // Deterministic on purpose — crossing the line is the moment.
+    if (cardsCleared >= RULE_2_AT && solvable.length) {
         const picked = solvable.splice(Math.floor(rng() * solvable.length), 1)[0];
         constraints.push(picked);
         active.push(picked);
     }
-    if (cardsCleared >= 10) {
+    if (cardsCleared >= RULE_3_AT) {
         const valid = solvable.filter((c) => compatible(c, active));
         if (valid.length) constraints.push(valid[Math.floor(rng() * valid.length)]);
     }

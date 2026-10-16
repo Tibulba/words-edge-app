@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaCard, ShareArcana, ArcanaCollection } from './ArcanaCard';
@@ -12,15 +12,9 @@ import { ArcanaCard, ShareArcana, ArcanaCollection } from './ArcanaCard';
 
 const START_SCORE = 100;
 const SKIP_PENALTY = 20;
-const WARMUP = 5;   // the first cards are easy; the speed record ignores them
-
-// Card value bleeds away while you think. Bigger multiplier, slower tick, so
-// every card is worth roughly the same twenty-to-sixty seconds of nerve.
-function tickMsFor(multiplier) {
-    if (multiplier >= 25) return 600;
-    if (multiplier >= 5) return 400;
-    return 200;
-}
+// WARMUP_CARDS and tickMsFor come from the engine, so the ramp has one source
+// of truth: the speed record ignores the warm-up, and the drain tightens with
+// every card cleared.
 
 function Rule({ label, value, accent = false }) {
     return (
@@ -42,6 +36,13 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [cleared, setCleared] = useState(0);
     const [card, setCard] = useState(null);
     const [value, setValue] = useState(START_SCORE);
+    // Set by deal() when a card crosses a rule threshold; shown for a beat.
+    const [unlock, setUnlock] = useState(null);
+    useEffect(() => {
+        if (!unlock) return undefined;
+        const id = setTimeout(() => setUnlock(null), 1400);
+        return () => clearTimeout(id);
+    }, [unlock]);
     const [entry, setEntry] = useState('');
     const [message, setMessage] = useState('');
     const [overridable, setOverridable] = useState(false);
@@ -66,6 +67,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const recent = useRef([]);
     const deal = useCallback((clearedCount) => {
         const next = drawCard(rng.current, clearedCount, recent.current);
+        // Crossing a rule threshold is the moment the run pays out: mark it so
+        // the screen can make a beat of it, and record the high-water multiplier
+        // for the arcana.
+        const last = recent.current[recent.current.length - 1];
+        if (last && next.constraints.length > last.constraints.length) {
+            setUnlock({ rules: next.constraints.length + 1, mult: next.multiplier });
+        }
+        if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
         setValue(START_SCORE * next.multiplier);
@@ -84,7 +93,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setArcana(null);
         setBrowsing(null);
         run.current = {
-            peak: START_SCORE, cleared: 0, hints: 0, skips: 0, overrides: 0,
+            peak: START_SCORE, cleared: 0, hints: 0, skips: 0, overrides: 0, maxMultiplier: 1,
             fastestClear: null, solvedAtFloor: false, threeRuleClears: 0, outOnMultiplier: 0,
             before: history(),
         };
@@ -123,9 +132,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 setScore((s) => Math.max(0, s - step));
                 return step;
             });
-        }, tickMsFor(card.multiplier));
+        }, tickMsFor(card.multiplier, cleared));
         return () => clearInterval(id);
-    }, [phase, card]);
+    }, [phase, card, cleared]);
 
     // The card on the table when the run ends, for the arcana triggers.
     const cardRef = useRef(null);
@@ -154,7 +163,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             if (solved) {
                 if (card.constraints.length >= 2) r.threeRuleClears += 1;
                 if (value <= card.multiplier) r.solvedAtFloor = true;
-                if (cleared >= WARMUP) {
+                if (cleared >= WARMUP_CARDS) {
                     const secs = (performance.now() - dealtAt.current) / 1000;
                     r.fastestClear = r.fastestClear == null ? secs : Math.min(r.fastestClear, secs);
                 }
@@ -313,7 +322,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <div className="text-right">
                     <div className="flex items-center justify-end gap-2">
                         {card.multiplier > 1 && (
-                            <span className="bg-accent px-1.5 py-0.5 font-data text-[11px] font-bold text-white">
+                            // keyed on the multiplier so a new tier remounts it and it glitches in
+                            <span key={card.multiplier} className="glitch-in bg-accent px-1.5 py-0.5 font-data text-[11px] font-bold text-white">
                                 {card.multiplier}×
                             </span>
                         )}
@@ -381,6 +391,13 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
             {/* Verdict */}
             <div className="mt-4 min-h-[3.5rem] text-center">
+                {/* The payoff beat: a rule threshold was just crossed. Lands in the
+                    verdict zone so it can't move the layout, and glitches in. */}
+                {unlock && (
+                    <p key={unlock.mult} className="glitch-in font-data text-[13px] uppercase tracking-[0.18em] text-accent">
+                        Rule {unlock.rules} unlocked · {unlock.mult}× value
+                    </p>
+                )}
                 {message && <p className="font-data text-[13px] uppercase tracking-[0.12em] text-accent">{message}</p>}
                 {overridable && (
                     <button

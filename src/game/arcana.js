@@ -68,7 +68,8 @@ export function history() {
 /*
  * Stats for one run:
  *   peak, cleared, hints, skips, overrides, fastestClear (seconds, after the
- *   warm-up), solvedAtFloor, threeRuleClears, outOnMultiplier
+ *   warm-up), solvedAtFloor, threeRuleClears, outOnMultiplier, maxMultiplier
+ *   (the highest multiplier any card in the run carried)
  * `before` is history() taken before this run counted.
  */
 export function dealArcana(stats, before) {
@@ -80,7 +81,7 @@ export function dealArcana(stats, before) {
         ['asterisk', () => before.best > 0 && s.peak > before.best],
         ['strength', () => s.cleared >= 15],
         ['hierophant', () => s.threeRuleClears >= 1],
-        ['wheel', () => s.cleared >= 10],
+        ['wheel', () => s.maxMultiplier >= 25],
         ['hanged-word', () => s.solvedAtFloor],
         ['wordsmith', () => s.fastestClear != null && s.fastestClear < 3],
         ['which', () => s.hints === 0 && s.cleared >= 5],
