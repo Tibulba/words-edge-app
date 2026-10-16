@@ -63,7 +63,11 @@ export default function App() {
                     z-2: the ball's canvas (z-1) overlaps the top of the mark by the -mb-6, and
                     the mark must sit ON the base's fade, not under the fumes */}
                 <div className="glitch-in relative z-[2] mx-auto w-[360px] max-w-full">
-                    <WordsEdgeLogo className="wordmark-shadow h-auto w-full text-accent" />
+                    {/* the shadow sits on a wrapper, not the svg: an inline svg clips its
+                        filter output to its own box, which cut the halo flat at the edges */}
+                    <div className="wordmark-shadow">
+                        <WordsEdgeLogo className="block h-auto w-full overflow-visible text-accent" />
+                    </div>
                     <button type="button" onClick={() => setHow((v) => !v)} aria-expanded={how} aria-label="How to play" className="absolute -right-8 -top-1 inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent">?</button>
                 </div>
                 <h1 className="glitch-in mt-6 font-heading text-3xl font-bold tracking-tight" style={{ animationDelay: '0.14s' }}><span className="outline-text">Type fast.</span> Think faster.</h1>
