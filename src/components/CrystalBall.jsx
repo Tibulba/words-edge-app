@@ -256,8 +256,12 @@ function renderCloud(buf, P, t, p, grow = 1) {
             const x = fx, y = fy;
             const d = Math.hypot(x - CX, y - CY);
             const bd = bodyDist(x, y); // to the sphere or the base, negative inside
-            // the ragged distance: the body's outline, as the smoke sees it
-            const bdR = bd + (noise(x * 0.045 + 9.1 + t * 0.00005, y * 0.045 - t * 0.0001) - 0.5) * 2 * P.ragged;
+            // the ragged distance: the body's outline, as the smoke sees it. Two
+            // octaves - the coarse one alone (22px grain) is wider than the base is
+            // tall, so across the base its level sets ran as straight lines.
+            const bdR = bd
+                + (noise(x * 0.045 + 9.1 + t * 0.00005, y * 0.045 - t * 0.0001) - 0.5) * 2 * P.ragged
+                + (noise(x * 0.13 + 3.3, y * 0.13 + 5.5 - t * 0.00015) - 0.5) * 2 * P.ragged * 0.35;
 
             // the grip: a ring round the body, and a softer halo beyond it
             const g = P.grip;
@@ -309,8 +313,11 @@ function renderCloud(buf, P, t, p, grow = 1) {
             // ... and mostly at the glass's left and right edges, not its top or foot.
             // Two independent lobe fields drive the tongues, so there are one or
             // two more of them round the edges than the cloud's own lobes give.
-            if (onBody) {
-                const lap = d < R ? P.lap : P.lapBase;
+            if (onBody && d >= R) {
+                // the base itself stays clean: no flame is painted over the support
+                m = 0;
+            } else if (onBody) {
+                const lap = P.lap;
                 const sides = 0.3 + 0.7 * clamp01(Math.abs(x - CX) / R);
                 const lobe2 = noise(x * P.lobe.scale * 1.7 + 41.3 + P.phase + t * P.lobe.speed * 0.9, y * P.lobe.scale * 0.55 + 17.1 + t * P.lobe.speed * 1.4);
                 // the second field is easier on the right, since the first favours the left at page start
