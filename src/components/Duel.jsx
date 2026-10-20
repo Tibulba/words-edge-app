@@ -324,7 +324,7 @@ export default function Duel({ onExit }) {
     useEffect(() => { if (view?.phase === 'answer') inputRef.current?.focus(); }, [view?.phase, view?.round]);
 
     // ── screens ─────────────────────────────────────────────────────────
-    const title = (t) => <h2 className="font-heading text-2xl font-bold tracking-tight">{t}</h2>;
+    const title = (t, className = '') => <h2 className={`font-heading text-2xl font-bold tracking-tight ${className}`}>{t}</h2>;
     // the top band, the same on every duel screen: the way home, the label, the note, the room code
     const band = (
         <TopBand>
@@ -376,7 +376,7 @@ export default function Duel({ onExit }) {
             <div className="pt-1">
                 {band}
                 {stage === 'place' ? (
-                    title('Place your shields')
+                    title('Place your shields', 'text-center')
                 ) : (
                     <>
                         {title('Waiting')}

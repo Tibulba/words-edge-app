@@ -8,7 +8,7 @@ import { field } from './CrystalBall';
  * ember and blood; a pupil that breathes; a gaze that drifts, as if it were
  * looking round the room - or, where there is a pointer, follows it: the
  * gaze turns toward the cursor and eases after it, and goes back to
- * wandering a few seconds after the cursor leaves; a glint of bone; a blink
+ * wandering when the cursor leaves the page; a glint of bone; a blink
  * every few seconds. The white of the eye is dark and faintly veined. Drawn
  * each frame on a tiny canvas scaled up with crisp edges.
  */
@@ -32,14 +32,12 @@ export default function GateEye({ className = '' }) {
         let raf = 0;
         // the pointer, in gaze units (-1..1 across, -1..1 down, from the eye's centre); null when none
         let aim = null;
-        let aimSeen = 0;
         let look = { x: 0, y: 0 }; // where the gaze is now (eased)
         const onMove = (e) => {
             const r = canvas.getBoundingClientRect();
             const ex = r.left + r.width / 2, ey = r.top + r.height / 2;
             // the whole window's width is the eye's full turn, so it reads from anywhere on screen
             aim = { x: Math.max(-1, Math.min(1, (e.clientX - ex) / (window.innerWidth * 0.5))), y: Math.max(-1, Math.min(1, (e.clientY - ey) / (window.innerHeight * 0.5))) };
-            aimSeen = performance.now();
         };
         const onLeave = () => { aim = null; };
         window.addEventListener('pointermove', onMove);
@@ -63,13 +61,13 @@ export default function GateEye({ className = '' }) {
             // the gaze: toward the pointer while there is one (and for a few seconds after), else wandering
             const wx = still ? 0 : Math.sin(t * 0.31) * 0.22 + Math.sin(t * 0.09 + 1) * 0.1;
             const wy = still ? 0 : Math.cos(t * 0.23) * 0.14;
-            const following = aim && now - aimSeen < 4000;
-            const tx = following ? aim.x * 0.6 : wx, ty = following ? aim.y * 0.42 : wy;
+            const following = !!aim; // while there is a pointer over the page, it has the eye
+            const tx = following ? aim.x * 0.6 : wx, ty = following ? aim.y * 0.55 : wy;
             // it turns slowly: a heavy eye, not a cursor
             look = { x: look.x + (tx - look.x) * 0.035, y: look.y + (ty - look.y) * 0.035 };
             const gx = look.x, gy = look.y;
             const dil = 0.42 + (still ? 0 : 0.09 * Math.sin(t * 0.9) + 0.05 * Math.sin(t * 2.3));
-            const icx = cx + gx * rx * 0.45, icy = cy + gy * ROWS * 0.16;
+            const icx = cx + gx * rx * 0.45, icy = cy + gy * ROWS * 0.3; // up and down it reaches the lids
             const inside = (x, y) => { const u = (x - cx) / rx, v = (y - cy) / (ry || 0.001); return Math.abs(u) < 1 && Math.abs(v) < 1 - u * u; };
             const glintX = Math.round(icx - dil * ri * 0.55), glintY = Math.round(icy - dil * ri * 0.6);
             for (let y = 0; y < ROWS; y++) {

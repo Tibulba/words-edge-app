@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { FrameContext, TopBand } from './Frame';
 import { useHoverCapable } from './ArcanaCard';
 
 /*
@@ -71,8 +72,11 @@ export function Hint({ label, children, className = '' }) {
 /* A screen's heading row: the way home, the title, a ? if there is a note, and
    whatever belongs at the right. */
 export function ScreenHead({ onBack, title, hint = null, hintLabel = 'About this', right = null, className = '' }) {
-    return (
-        <div className={`flex items-center gap-1 ${className}`}>
+    // inside a page frame the heading row goes up into the top band, so every
+    // screen's heading sits in the same spot; elsewhere it stays in the flow
+    const inFrame = !!useContext(FrameContext).top;
+    const row = (
+        <div className={`flex w-full items-center gap-1 ${className}`}>
             {onBack && <Back onClick={onBack} className="-ml-[21px]" />}
             <h2 className="font-heading text-2xl font-bold tracking-tight">{title}</h2>
             {hint && (
@@ -83,4 +87,5 @@ export function ScreenHead({ onBack, title, hint = null, hintLabel = 'About this
             {right && <div className="ml-auto">{right}</div>}
         </div>
     );
+    return inFrame ? <TopBand>{row}</TopBand> : row;
 }
