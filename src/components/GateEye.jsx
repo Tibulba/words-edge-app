@@ -6,9 +6,11 @@ import { field } from './CrystalBall';
  * of lid; inside it the same smoke the ball is made of, turned slowly about
  * the pupil and cut into the ball's bands, so the iris is a small vortex of
  * ember and blood; a pupil that breathes; a gaze that drifts, as if it were
- * looking round the room; a glint of bone; a blink every few seconds. The
- * white of the eye is dark and faintly veined. Drawn each frame on a tiny
- * canvas scaled up with crisp edges.
+ * looking round the room - or, where there is a pointer, follows it: the
+ * gaze turns toward the cursor and eases after it, and goes back to
+ * wandering a few seconds after the cursor leaves; a glint of bone; a blink
+ * every few seconds. The white of the eye is dark and faintly veined. Drawn
+ * each frame on a tiny canvas scaled up with crisp edges.
  */
 const COLS = 72, ROWS = 44, SCALE = 3;
 const VOID = [8, 8, 8], DEEPER = [46, 9, 8], DEEP = [84, 14, 12], BLOOD = [122, 20, 16], RED = [212, 60, 29], BONE = [234, 234, 234];
@@ -28,6 +30,21 @@ export default function GateEye({ className = '' }) {
         let nextBlink = t0 + 2200 + Math.random() * 2500;
         let blinkAt = -1;
         let raf = 0;
+        // the pointer, in gaze units (-1..1 across, -1..1 down, from the eye's centre); null when none
+        let aim = null;
+        let aimSeen = 0;
+        let look = { x: 0, y: 0 }; // where the gaze is now (eased)
+        const onMove = (e) => {
+            const r = canvas.getBoundingClientRect();
+            const ex = r.left + r.width / 2, ey = r.top + r.height / 2;
+            // the whole window's width is the eye's full turn, so it reads from anywhere on screen
+            aim = { x: Math.max(-1, Math.min(1, (e.clientX - ex) / (window.innerWidth * 0.5))), y: Math.max(-1, Math.min(1, (e.clientY - ey) / (window.innerHeight * 0.5))) };
+            aimSeen = performance.now();
+        };
+        const onLeave = () => { aim = null; };
+        window.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerleave', onLeave);
+        document.addEventListener('mouseleave', onLeave);
 
         const cx = COLS / 2 - 0.5, cy = ROWS / 2 - 0.5, rx = COLS * 0.47;
         const ri = ROWS * 0.31; // the iris, in cells
@@ -43,8 +60,13 @@ export default function GateEye({ className = '' }) {
             }
             const ry = ROWS * 0.46 * open;
             // the gaze wanders; the pupil breathes
-            const gx = still ? 0 : Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.11 + 1) * 0.08;
-            const gy = still ? 0 : Math.cos(t * 0.29) * 0.12;
+            // the gaze: toward the pointer while there is one (and for a few seconds after), else wandering
+            const wx = still ? 0 : Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.11 + 1) * 0.08;
+            const wy = still ? 0 : Math.cos(t * 0.29) * 0.12;
+            const following = aim && now - aimSeen < 4000;
+            const tx = following ? aim.x * 0.42 : wx, ty = following ? aim.y * 0.3 : wy;
+            look = { x: look.x + (tx - look.x) * 0.12, y: look.y + (ty - look.y) * 0.12 };
+            const gx = look.x, gy = look.y;
             const dil = 0.42 + (still ? 0 : 0.09 * Math.sin(t * 0.9) + 0.05 * Math.sin(t * 2.3));
             const icx = cx + gx * rx * 0.45, icy = cy + gy * ROWS * 0.16;
             const inside = (x, y) => { const u = (x - cx) / rx, v = (y - cy) / (ry || 0.001); return Math.abs(u) < 1 && Math.abs(v) < 1 - u * u; };
@@ -85,7 +107,7 @@ export default function GateEye({ className = '' }) {
             if (!still) raf = requestAnimationFrame(frame);
         };
         raf = requestAnimationFrame(frame);
-        return () => cancelAnimationFrame(raf);
+        return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', onMove); document.removeEventListener('pointerleave', onLeave); document.removeEventListener('mouseleave', onLeave); };
     }, []);
     return (
         <canvas
