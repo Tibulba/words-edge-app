@@ -569,9 +569,12 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         function size() {
             const b = ballRef.current?.getBoundingClientRect();
             cellPx = b && b.width ? b.width / W : 2;
-            const band = Math.min(window.innerWidth, BACKDROP.maxWidth);
-            cols = Math.max(48, Math.floor(band / cellPx));
-            rows = Math.ceil(window.innerHeight / cellPx);
+            // A viewport can report 0 x 0 for a frame (a pane just opened, a tab
+            // not yet laid out); an empty image buffer throws and takes the app
+            // down with it, so never fewer than one row or 48 columns.
+            const band = Math.min(window.innerWidth || 0, BACKDROP.maxWidth);
+            cols = Math.max(48, Math.floor(band / cellPx) || 0);
+            rows = Math.max(1, Math.ceil((window.innerHeight || 0) / cellPx) || 0);
             canvas.width = cols; canvas.height = rows;
             // whole cells on screen: the CSS box is exactly cols x rows cells, so
             // nothing is resampled and the backdrop's pixel equals the ball's
