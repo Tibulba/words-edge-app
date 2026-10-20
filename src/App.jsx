@@ -8,7 +8,7 @@ import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
-import { unlock, soundOn, setSoundOn } from './lib/sfx';
+import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
 import { startMusic, stopMusic, duckMusic } from './lib/music';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
@@ -37,7 +37,9 @@ export default function App() {
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
         // browsers keep audio locked until a gesture: the first tap or key opens
         // it, and the room's music starts with it (after its own fade-in)
-        const onGesture = () => { unlock(); setTimeout(startMusic, 400); };
+        const onGesture = () => { unlock(); startMusic(); };
+        // fetch and decode the track now, and start it if the browser lets us before a gesture
+        startMusic();
         const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
         document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
@@ -99,9 +101,9 @@ export default function App() {
             </div>
 
             <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.28s' }}>
-                <Btn primary ref={playRef} onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
+                <Btn primary ref={playRef} onClick={() => { play('toll'); go('play'); }}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
-                    <Btn onClick={() => go('collection')}>
+                    <Btn onClick={() => { play('woosh'); go('collection'); }}>
                         <span className="inline-flex items-center justify-center gap-3">
                             <CardIcon />
                             Your arcana
@@ -111,14 +113,14 @@ export default function App() {
                 )}
                 {/* The duel: two players, one card, shields on a grid. Points don't matter. */}
                 {played && (
-                    <Btn onClick={() => go('duel')}>
+                    <Btn onClick={() => { play('toll'); go('duel'); }}>
                         <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
                     </Btn>
                 )}
                 {/* Fool's mode: pick the word from four. Shown once you have played;
                     The Fool's Cap unlocks it, and the locked button says so. */}
                 {played && (
-                    <Btn onClick={() => go('fools')} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
+                    <Btn onClick={() => { play('jingle'); go('fools'); }} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
                         <span className="inline-flex items-center justify-center gap-3">
                             <CapIcon />
                             Fool's mode

@@ -17,13 +17,14 @@ const SRC = '/assets/audio/occult-chant.mp3';
 const LEVEL = 1.0;         // of the master bus
 const DUCKED = 0.35;       // during a run or a duel
 const CROSSFADE = 2.5;     // seconds of overlap at the loop seam
-const FADE_IN = 4;         // seconds
+const FADE_IN = 3;         // seconds
 
 let buffer = null;
 let loading = null;
 let bus = null;            // the music's own gain, into the master
 let timer = 0;             // the scheduler
 let playing = false;
+let starting = false;
 let level = LEVEL;
 
 async function load(ctx) {
@@ -57,15 +58,29 @@ function schedule(ctx, at) {
     timer = setTimeout(() => { if (playing) schedule(ctx, next); }, ms);
 }
 
+/*
+ * Call it on load and again on the first gesture. On load it fetches and
+ * decodes the track straight away (that works while the context is still
+ * locked) and tries to start; browsers allow that once the player has
+ * interacted with the site before, otherwise it begins the instant the first
+ * tap or key unlocks the context, with nothing left to wait for.
+ */
 export async function startMusic() {
-    if (!soundOn() || playing) return;
+    if (!soundOn() || playing || starting) return;
     const g = audioGraph();
     if (!g) return;
     const { ctx, master } = g;
-    // resume is asynchronous: wait for it rather than bail while it is pending
-    if (ctx.state !== 'running') { try { await ctx.resume(); } catch { /* locked */ } }
-    const b = await load(ctx);
-    if (!b || playing || !soundOn() || ctx.state !== 'running') return;
+    starting = true;
+    try {
+        const b = await load(ctx);
+        // resume is asynchronous: wait for it rather than bail while it is pending
+        if (ctx.state !== 'running') { try { await ctx.resume(); } catch { /* locked until a gesture */ } }
+        if (!b || playing || !soundOn() || ctx.state !== 'running') return;
+        begin(ctx, master);
+    } finally { starting = false; }
+}
+
+function begin(ctx, master) {
     if (!bus) { bus = ctx.createGain(); bus.connect(master); }
     bus.gain.cancelScheduledValues(ctx.currentTime);
     bus.gain.setValueAtTime(0, ctx.currentTime);

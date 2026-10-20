@@ -120,6 +120,41 @@ const SFX = {
         const g = env(c, t, { a: 0.06, d: 0.35, peak: 0.6 });
         start([noise(c, t, { to: g, filter: 'bandpass', f: 1200, q: 2, sweep: { f: 2600, t: 0.35 } })], t, 0.45);
     },
+    // a run or a duel begins: one toll of a great bell, far below, dying slowly.
+    // Bell partials are not harmonic: hum, prime, tierce, quint, nominal.
+    toll(c, t) {
+        for (const [ratio, det, peak, d] of [[0.5, 0, 0.55, 2.6], [1, 4, 0.4, 2.2], [1.2, -11, 0.22, 1.6], [1.5, 7, 0.14, 1.3], [2, -16, 0.08, 0.9], [2.67, 13, 0.04, 0.5]]) {
+            const g = env(c, t, { a: 0.003, d, peak });
+            start([tone(c, t, { f: 65 * ratio, detune: det, to: g })], t, d + 0.1);
+        }
+        // the clapper: a short knock of noise at the strike
+        const g2 = env(c, t, { a: 0.001, d: 0.05, peak: 0.3 });
+        start([noise(c, t, { to: g2, filter: 'bandpass', f: 900, q: 1.5 })], t, 0.07);
+    },
+    // the Fool: a shake of small bells on a cap, each one a little off the next,
+    // over a low note that says it is still this room
+    jingle(c, t) {
+        const bells = [[2093, 0], [2637, 18], [2349, -22], [3136, 9], [2794, -14], [2093, 25]];
+        bells.forEach(([f, det], i) => {
+            const at = t + i * 0.07 + (i % 2) * 0.012;
+            const g = env(c, at, { a: 0.002, d: 0.22, peak: 0.07 });
+            start([tone(c, at, { f, detune: det, to: g }), tone(c, at, { f: f * 1.5, detune: -det, to: g })], at, 0.3);
+            const g2 = env(c, at, { a: 0.001, d: 0.02, peak: 0.12 });
+            start([noise(c, at, { to: g2, filter: 'highpass', f: 5000 })], at, 0.03);
+        });
+        const g3 = env(c, t, { a: 0.05, d: 0.7, peak: 0.3 });
+        start([tone(c, t, { f: 73, to: g3, sweep: { f: 69, t: 0.7 } })], t, 0.8);
+    },
+    // the arcana: a card drawn through the air, a woosh that rises and is gone
+    woosh(c, t) {
+        const g = env(c, t, { a: 0.12, d: 0.4, peak: 0.55 });
+        const n = noise(c, t, { to: g, filter: 'bandpass', f: 260, q: 1.1, sweep: { f: 2400, t: 0.22 } });
+        start([n], t, 0.6);
+        const g2 = env(c, t + 0.2, { a: 0.02, d: 0.35, peak: 0.35 });
+        start([noise(c, t + 0.2, { to: g2, filter: 'bandpass', f: 2000, q: 1.4, sweep: { f: 320, t: 0.35 } })], t + 0.2, 0.45);
+        const g3 = env(c, t, { a: 0.08, d: 0.45, peak: 0.2 });
+        start([tone(c, t, { f: 82, to: g3, sweep: { f: 49, t: 0.5 } })], t, 0.6);
+    },
     // the match is on: a low bell struck twice
     begin(c, t) {
         for (const dt of [0, 0.42]) {

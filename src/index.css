@@ -66,6 +66,8 @@
    inside it at a negative z-index, so it paints beneath every button, text and
    logo in the body; the body has no background of its own to hide it. */
 .we-shell > .we-body { width: 100%; position: relative; z-index: 1; }
+/* a page's content sits centred between the bands; auto margins collapse to 0 when it is taller than the screen, so nothing is cut off above */
+.we-shell--page > .we-body { margin-block: auto; }
 
 /* The wordmark over the fumes: a wide, soft, dark halo so red type lifts off
    red haze. Two layers, since drop-shadow has no spread of its own. */
