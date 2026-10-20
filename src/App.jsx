@@ -7,6 +7,7 @@ import CrystalBall from './components/CrystalBall';
 import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
+import Duel from './components/Duel';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -40,6 +41,7 @@ export default function App() {
     if (screen === 'play') return <div className="we-shell"><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
     // Fool's mode: no onRun - its scores never go to the board
     if (screen === 'fools') return <div className="we-shell"><div className="we-body"><WordsEdge mode="fools" onExit={home} /></div></div>;
+    if (screen === 'duel') return <div className="we-shell"><div className="we-body"><Duel onExit={home} /></div></div>;
     if (screen === 'collection') return <div className="we-shell"><div className="we-body"><Collection onBack={home} /></div></div>;
     if (screen === 'about') return <div className="we-shell"><div className="we-body"><About onBack={home} /></div></div>;
     if (screen === 'board') return <div className="we-shell"><div className="we-body"><Leaderboard user={user} onBack={home} onSignIn={() => go('account')} /></div></div>;
@@ -82,6 +84,12 @@ export default function App() {
                             Your arcana
                             <span className="text-textSecondary">{have}/{ARCANA.length}</span>
                         </span>
+                    </Btn>
+                )}
+                {/* The duel: two players, one card, shields on a grid. Points don't matter. */}
+                {played && (
+                    <Btn onClick={() => go('duel')}>
+                        <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
                     </Btn>
                 )}
                 {/* Fool's mode: pick the word from four. Shown once you have played;
@@ -142,6 +150,18 @@ function PlayIcon() {
     rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
     return (
         <svg aria-hidden="true" viewBox="0 0 5 7" width="12" height="17" shapeRendering="crispEdges" className="text-accent">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
+    );
+}
+
+/* The duel, in pixels: a 4 x 4 grid with a shield on it, on a 9 x 9 grid. */
+function GridIcon() {
+    const rows = ['#########', '#.#.#.#.#', '#########', '#.#.###.#', '#########', '#.#.#.#.#', '#########', '#.#.#.#.#', '#########'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 9 9" width="16" height="16" shapeRendering="crispEdges" className="text-accent">
             {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
         </svg>
     );
