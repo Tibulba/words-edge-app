@@ -10,7 +10,9 @@ import { drawCard, checkWord, makeRng } from './engine';
  * for both to see it), and the cards come back. A shield there breaks and
  * the broken shield STAYS on the board; a shot into an empty cell leaves no
  * mark at all - the player has to remember where they have shot, and may
- * waste a shot on the same empty cell twice. Once a player's three
+ * waste a shot on the same empty cell twice. Once a player has no shields
+ * left, the next word against them IS the kill: no cell to pick, the word
+ * goes straight through (a beat to see it, then it is over). Once a player's three
  * shields are gone, the next shot that reaches them ends it: four good
  * guesses win. The slower player's edge is the grid, not the clock - where
  * they hid their shields, and where they guess yours are. Nobody answers
@@ -73,11 +75,18 @@ export function answer(m, id, word, now) {
     }
     const clean = word.trim().toLowerCase();
     const players = { ...m.players, [id]: { ...pl, activity: 'answered' } };
-    return {
-        ...m, players, cleared: m.cleared + 1, phase: 'shot', shooter: id, deadline: now + SHOT_MS,
+    const base = {
+        ...m, players, cleared: m.cleared + 1,
         lastVerdict: { id, ok: true, message: '', round: m.round, word: clean },
         log: [...m.log, { round: m.round, t: 'answer', id, word: clean }],
     };
+    // no shields left on the other side: the word goes straight through
+    const foe = m.players[other(m, id)];
+    if (foe.shields.filter((c) => !foe.broken.includes(c)).length === 0) {
+        const entry = { round: m.round, t: 'kill', id, direct: true };
+        return { ...base, phase: 'reveal', shooter: null, deadline: now + REVEAL_MS * 1.5, lastShot: entry, pendingWinner: id, players: { ...players, [foe.id]: { ...foe, alive: false } }, log: [...base.log, entry] };
+    }
+    return { ...base, phase: 'shot', shooter: id, deadline: now + SHOT_MS };
 }
 
 export function shoot(m, id, cell, now) {
@@ -108,7 +117,7 @@ export function tick(m, now) {
     if (now < m.deadline) return m;
     if (m.phase === 'answer') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'thrown' }] }, now);
     if (m.phase === 'shot') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'forfeit', id: m.shooter }] }, now);
-    if (m.phase === 'reveal') return startRound(m, now);
+    if (m.phase === 'reveal') return m.pendingWinner ? { ...m, phase: 'over', winner: m.pendingWinner, pendingWinner: null } : startRound(m, now);
     return m;
 }
 

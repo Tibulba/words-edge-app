@@ -74,7 +74,7 @@ function Grid({ marks, onPick = null, onHover = null, hover = null, impact = nul
                             m === 'broken' ? 'border-surfaceLight bg-surfaceLight/30 text-textSecondary/50 opacity-60'
                             : m === 'shield' ? 'border-accent/70 text-accent'
                             : 'border-surfaceLight text-textSecondary'
-                        } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''} ${isHover ? 'ring-2 ring-accent/70 ring-offset-0' : ''} ${isImpact ? 'animate-[glitch-in_0.46s_steps(1,end)_both] border-accent' : ''}`}
+                        } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''} ${isHover ? 'ring-2 ring-accent/70 ring-offset-0' : ''} ${isImpact ? 'duel-impact border-accent z-10' : ''}`}
                     >
                         {m === 'shield' && <ShieldGlyph />}
                         {m === 'broken' && <ShieldGlyph broken />}
@@ -102,6 +102,28 @@ function Crosshair() {
 // broke, and where their shots landed - you can see your own board. Their
 // grid: only the shields you broke; your misses are never shown, you remember
 // them or you don't.
+/* The window, draining as one continuous bar: on each phase it jumps to the
+   time left and then transitions to empty over exactly that long, so it never
+   stutters with the clock's ticks. */
+function Bar({ phaseKey, remainingMs, totalMs, accent = false, full = false }) {
+    const ref = useRef(null);
+    useEffect(() => {
+        const el = ref.current; if (!el) return;
+        const start = Math.max(0, Math.min(1, remainingMs / totalMs)) * 100;
+        el.style.transition = 'none';
+        el.style.width = full ? '100%' : `${start}%`;
+        if (full) return;
+        void el.offsetWidth; // flush, so the transition starts from `start`
+        el.style.transition = `width ${Math.max(0, remainingMs)}ms linear`;
+        el.style.width = '0%';
+    }, [phaseKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    return (
+        <div className="h-[3px] w-full bg-surfaceLight">
+            <div ref={ref} className={`h-full ${accent ? 'bg-accent' : 'bg-textSecondary'}`} />
+        </div>
+    );
+}
+
 const marksFor = (pl, { showShields }) => {
     const marks = {};
     if (showShields) { for (const c of pl.shields) marks[c] = 'shield'; for (const c of pl.missed) marks[c] = 'miss'; }
@@ -114,7 +136,7 @@ const shieldsLeft = (pl) => (pl.shields.length ? pl.shields.filter((c) => !pl.br
 function doing(pl, view, isShooter) {
     if (view.phase === 'shot') return isShooter ? 'aiming…' : 'waiting';
     if (pl.activity === 'answered') return 'answered';
-    if (pl.activity?.startsWith('typing:')) return `${pl.activity.slice(7)}▮`; // what they are typing, live
+    if (pl.activity?.startsWith('typing:')) return pl.activity.slice(7); // what they are typing, live (the caret is drawn by the screen)
     if (pl.activity === 'thinking') return 'thinking…';
     if (pl.wrong > 0) return `${pl.wrong} wrong ${pl.wrong === 1 ? 'try' : 'tries'}`;
     return 'reading the card';
@@ -330,14 +352,13 @@ export default function Duel({ onExit }) {
     const foe = view.players[foeId];
     const hostNow = isHost ? now : now + clockOffset.current;
     const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? REVEAL_MS : SHOT_MS;
-    const frac = Math.max(0, Math.min(1, (view.deadline - hostNow) / total));
 
     if (stage === 'over') {
         const won = view.winner === me.id;
         return (
-            <div className="pt-6 text-center">
+            <div className="pt-6 text-center duel-enter">
                 <div className="font-data text-[11px] uppercase tracking-[0.3em] text-textSecondary">Round {view.round}</div>
-                <div className={`mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
+                <div className={`glitch-in mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
                 <p className="mt-3 font-heading text-base text-textSecondary">{won ? 'Their shields fell and your shot got through.' : 'Your shields fell and their shot got through.'}</p>
                 <div className="mx-auto mt-8 grid max-w-[460px] grid-cols-2 gap-4">
                     <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Your grid · {shieldsLeft(mine)} left</div><Grid marks={marksFor(mine, { showShields: true })} size="" /></div>
@@ -367,20 +388,23 @@ export default function Duel({ onExit }) {
         const target = shooterIsMe ? foe : mine;
         const headline = result
             ? result.t === 'hit' ? (shooterIsMe ? 'Shield broken' : 'Your shield broke')
+            : result.t === 'kill' ? (shooterIsMe ? 'Straight through' : 'They are through')
             : result.t === 'miss' ? (shooterIsMe ? 'Nothing there' : 'They missed') : ''
             : shooterIsMe ? 'Your shot' : `${foe.name} is aiming`;
         const sub = result
             ? result.t === 'hit' ? `${shieldsLeft(target)} ${shieldsLeft(target) === 1 ? 'shield' : 'shields'} left · it stays on the board`
+            : result.t === 'kill' ? (shooterIsMe ? `${word ? `${word} · ` : ''}no shields left: the word was enough` : 'No shields left: the word was enough')
             : shooterIsMe ? (result.again ? 'You had tried that cell before' : 'No mark is left. Remember it.') : 'Their shot is marked on your grid'
             : shooterIsMe ? `${word ? `${word} · ` : ''}pick a cell on their grid` : `${word ? `${word} · ` : ''}they were first`;
+        const struck = result && (result.t === 'hit' || result.t === 'kill');
         return (
-            <div className="pt-2">
+            <div key={`${view.round}:${view.phase}`} className={`pt-2 duel-enter ${struck ? 'duel-hit' : ''}`}>
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1"><Back onClick={onExit} className="-ml-3" /><span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Round {view.round}</span></div>
                     <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shooterIsMe ? `${foe.name}'s grid` : 'Your grid'}</span>
                 </div>
-                <div className="mt-2 h-[3px] w-full bg-surfaceLight"><div className={`h-full ${result ? 'bg-surfaceLight' : 'bg-accent'}`} style={{ width: `${result ? 100 : frac * 100}%`, transition: 'width 0.25s linear' }} /></div>
-                <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${result?.t === 'hit' ? 'text-accent' : ''}`}>{headline}</div>
+                <div className="mt-2"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent={!result} full={!!result} /></div>
+                <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${struck ? 'text-accent' : ''}`}>{headline}</div>
                 <p className="mt-2 text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
                 <div className="mt-8">
                     <Grid
@@ -399,20 +423,21 @@ export default function Duel({ onExit }) {
         );
     }
 
+    const typingLive = foe.activity?.startsWith('typing:');
     return (
-        <div className="pt-2">
+        <div key={`${view.round}:card`} className="pt-2 duel-enter">
             {/* ── top: the opponent, and what they are doing ───────────────── */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1"><Back onClick={onExit} className="-ml-3" /><span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Round {view.round}</span></div>
                 <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} {shieldsLeft(foe) === 1 ? 'shield' : 'shields'}</span>
             </div>
-            <div className={`mt-1 text-center font-data text-[11px] uppercase tracking-[0.2em] ${theyShoot ? 'text-accent' : 'text-textSecondary'}`}>{doing(foe, view, theyShoot)}</div>
+            <div className={`mt-1 text-center font-data text-[11px] uppercase tracking-[0.2em] ${theyShoot ? 'text-accent' : 'text-textSecondary'}`}>{doing(foe, view, theyShoot)}{typingLive && <span className="duel-caret">▮</span>}</div>
             <div className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                 {lastShot && lastShot.round === view.round - 1 && lastShot.t === 'hit' ? `${lastShot.id === me.id ? 'You' : foe.name} broke a shield` : ''}
             </div>
 
             {/* ── middle: the card, centred, and your answer ───────────────── */}
-            <div className="mt-4 h-[3px] w-full bg-surfaceLight"><div className={`h-full ${view.phase === 'shot' ? 'bg-accent' : 'bg-textSecondary'}`} style={{ width: `${frac * 100}%`, transition: 'width 0.25s linear' }} /></div>
+            <div className="mt-4"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} /></div>
             <div className="mt-5 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
             <div className="mt-3 flex gap-2">
                 <Rule label={card.rule.label} value={card.letter} accent />
