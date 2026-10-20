@@ -31,6 +31,9 @@ export default function App() {
     const playRef = useRef(null);
     // the page frame's bands, handed to the screens (see components/Frame.jsx)
     const [bands, setBands] = useState({ top: null, foot: null });
+    // the gate: one tap (or key) to enter, which is the gesture the browser
+    // needs before it lets the room's sound begin; the title then reveals
+    const [entered, setEntered] = useState(false);
     const topRef = (n) => { if (n) setBands((b) => (b.top === n ? b : { ...b, top: n })); };
     const footRef = (n) => { if (n) setBands((b) => (b.foot === n ? b : { ...b, foot: n })); };
     // a finished run goes to the board when someone is signed in
@@ -42,7 +45,7 @@ export default function App() {
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
         // browsers keep audio locked until a gesture: the first tap or key opens
         // it, and the room's music starts with it (after its own fade-in)
-        const onGesture = () => { unlock(); startMusic(); };
+        const onGesture = () => { unlock(); startMusic(); setEntered(true); };
         // fetch and decode the track now, and start it if the browser lets us before a gesture
         startMusic();
         const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
@@ -80,6 +83,11 @@ export default function App() {
     const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
+        !entered ? (
+        <button type="button" className="we-gate" onClick={() => { unlock(); startMusic(); setEntered(true); }}>
+            <span className="we-gate-text font-data text-[11px] uppercase tracking-[0.35em] text-textSecondary">Tap to enter</span>
+        </button>
+        ) : (
         <div className="we-shell we-shell--title">
             {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}
             <div className="we-top" aria-hidden="true" />
@@ -175,6 +183,7 @@ export default function App() {
                 </div>
             )}
         </div>
+        )
     );
 }
 

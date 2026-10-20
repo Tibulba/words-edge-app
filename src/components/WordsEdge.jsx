@@ -355,29 +355,29 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         <div>
             {/* The top band: the way home and the points, in the same spot every run */}
             <TopBand>
-                {onExit && <Back onClick={onExit} className="-ml-3" />}
+                {onExit && <Back onClick={onExit} className="-ml-[21px]" />}
                 <div className="text-left">
                     <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
                         {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}
                     </div>
                     <div className={`font-heading text-2xl font-bold leading-tight ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
+                <div className="ml-auto text-right">
+                    <div className="flex items-center justify-end gap-2">
+                        {card.multiplier > 1 && (
+                            // keyed on the multiplier so a new tier remounts it and it glitches in
+                            <span key={card.multiplier} className="glitch-in bg-accent px-1.5 py-0.5 font-data text-[11px] font-bold text-white">
+                                {card.multiplier}×
+                            </span>
+                        )}
+                        <span className="font-data text-[11px] uppercase tracking-[0.1em] text-textSecondary">Value</span>
+                    </div>
+                    <div className="font-heading text-2xl font-bold leading-tight text-accent">{value}</div>
+                </div>
             </TopBand>
 
-            {/* What the card is worth, over it */}
-            <div className="flex items-center justify-center gap-2">
-                {card.multiplier > 1 && (
-                    // keyed on the multiplier so a new tier remounts it and it glitches in
-                    <span key={card.multiplier} className="glitch-in bg-accent px-1.5 py-0.5 font-data text-[11px] font-bold text-white">
-                        {card.multiplier}×
-                    </span>
-                )}
-                <span className="font-data text-[11px] uppercase tracking-[0.1em] text-textSecondary">Value</span>
-                <span className="font-heading text-xl font-bold text-accent">{value}</span>
-            </div>
-
             {/* The card */}
-            <div className="mt-3 text-center">
+            <div className="text-center">
                 <div className="font-heading font-bold tracking-tight text-3xl sm:text-4xl">
                     {card.prompt.label}
                 </div>

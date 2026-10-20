@@ -4,7 +4,7 @@ import { TopBand, FootBand } from './Frame';
 import { play } from '../lib/sfx';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
-import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
+import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -24,6 +24,7 @@ import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound
 const BOT = { id: 'bot', name: 'The computer' };
 const BOT_ANSWERS = 0.7;              // how often the computer finds a word before the card is thrown
 const BOT_DELAY = [3000, 9000];       // and how long it takes when it does
+const BOT_DELAY_SLOW = [9000, 15000]; // in the first rounds, while the player finds their feet
 const myId = () => `p-${Math.random().toString(36).slice(2, 8)}`;
 // Whether your own shots are marked on their grid. On by default; chosen before
 // the match, kept on this device. Off is the harder game: you remember.
@@ -223,7 +224,8 @@ export default function Duel({ onExit }) {
         if (m.phase === 'answer') {
             apply((mm) => setActivity(mm, BOT.id, 'thinking'));
             if (Math.random() > BOT_ANSWERS) return undefined;
-            const delay = BOT_DELAY[0] + Math.random() * (BOT_DELAY[1] - BOT_DELAY[0]);
+            const range = m.round <= SLOW_ROUNDS ? BOT_DELAY_SLOW : BOT_DELAY;
+            const delay = range[0] + Math.random() * (range[1] - range[0]);
             // it types its word out, letter by letter, in the last part of its delay - you can read it
             const timers = [];
             const word = m.card.target; const start = delay * 0.55; const step = Math.max(120, (delay - start) / (word.length + 1));
@@ -326,7 +328,7 @@ export default function Duel({ onExit }) {
     // the top band, the same on every duel screen: the way home, the label, the note, the room code
     const band = (
         <TopBand>
-            <Back onClick={onExit} className="-ml-3" />
+            <Back onClick={onExit} className="-ml-[21px]" />
             <span className="font-heading text-2xl font-bold tracking-tight">Duel</span>
             <Hint label="The duel" className="ml-2">
                 <p className="font-heading text-base leading-relaxed text-textPrimary">Pick three cells on your grid. The other player never sees where they are. Then the cards: the same one for both of you, and the first right word takes a shot at the other grid. Hit a shield and it breaks and stays broken; hit nothing and nothing shows on their side. Once your three shields are gone, the next word against you ends the match. There are no points here.</p>
@@ -412,7 +414,7 @@ export default function Duel({ onExit }) {
     const foeId = view.order.find((id) => id !== me.id);
     const foe = view.players[foeId];
     const hostNow = isHost ? now : now + clockOffset.current;
-    const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? REVEAL_MS : SHOT_MS;
+    const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? revealMs(view.round) : SHOT_MS;
 
     if (stage === 'over') {
         const won = view.winner === me.id;

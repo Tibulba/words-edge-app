@@ -73,7 +73,7 @@ export function Hint({ label, children, className = '' }) {
 export function ScreenHead({ onBack, title, hint = null, hintLabel = 'About this', right = null, className = '' }) {
     return (
         <div className={`flex items-center gap-1 ${className}`}>
-            {onBack && <Back onClick={onBack} className="-ml-3" />}
+            {onBack && <Back onClick={onBack} className="-ml-[21px]" />}
             <h2 className="font-heading text-2xl font-bold tracking-tight">{title}</h2>
             {hint && (
                 <Hint label={hintLabel} className="ml-2">
