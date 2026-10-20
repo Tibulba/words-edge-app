@@ -45,7 +45,7 @@ export default function App() {
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
         // browsers keep audio locked until a gesture: the first tap or key opens
         // it, and the room's music starts with it (after its own fade-in)
-        const onGesture = () => { unlock(); startMusic(); setEntered(true); };
+        const onGesture = () => { unlock(); startMusic(); };
         // fetch and decode the track now, and start it if the browser lets us before a gesture
         startMusic();
         const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
@@ -84,9 +84,7 @@ export default function App() {
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         !entered ? (
-        <button type="button" className="we-gate" onClick={() => { unlock(); startMusic(); setEntered(true); }}>
-            <span className="we-gate-text font-data text-[11px] uppercase tracking-[0.35em] text-textSecondary">Tap to enter</span>
-        </button>
+        <Gate onEnter={() => { unlock(); startMusic(); setEntered(true); }} />
         ) : (
         <div className="we-shell we-shell--title">
             {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}
@@ -184,6 +182,51 @@ export default function App() {
             )}
         </div>
         )
+    );
+}
+
+/*
+ * The gate. The room asks before it lets you in; the answer is the tap (or
+ * the Enter key) that browsers need before any sound, so the music begins
+ * with it and the title reveals after. The lines glitch in one by one, the
+ * way the cards do. "Turn back" is a door painted on the wall.
+ */
+function Gate({ onEnter }) {
+    const [back, setBack] = useState(0);
+    useEffect(() => {
+        const onKey = (e) => { if (e.key === 'Enter') onEnter(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onEnter]);
+    const turnBack = () => { setBack((n) => n + 1); };
+    const backText = ['Turn back', 'There is no back.', 'Only the door.', 'It is waiting.'][Math.min(back, 3)];
+    return (
+        <div className="we-gate" role="dialog" aria-labelledby="gate-q">
+            <div className="w-full max-w-[520px] px-5 text-center">
+                <div className="glitch-in flex justify-center text-accent"><EyeIcon /></div>
+                <div className="glitch-in mt-6 font-data text-[11px] uppercase tracking-[0.35em] text-textSecondary" style={{ animationDelay: '0.3s' }}>The threshold</div>
+                <h1 id="gate-q" className="glitch-in mt-3 font-heading text-3xl font-bold tracking-tight sm:text-4xl" style={{ animationDelay: '0.6s' }}>Are you ready to enter?</h1>
+                <p className="glitch-in mx-auto mt-4 max-w-[340px] font-heading text-base leading-relaxed text-textSecondary" style={{ animationDelay: '1s' }}>
+                    Past this door, words have edges. Whatever you speak here is kept.
+                </p>
+                <div className="glitch-in mt-10 flex flex-col items-center gap-4" style={{ animationDelay: '1.5s' }}>
+                    <button type="button" onClick={onEnter} autoFocus className="monolithic-btn is-primary px-10 py-4 font-data text-[14px] uppercase tracking-[0.12em]">I am ready</button>
+                    <button type="button" onClick={turnBack} className="font-data text-[11px] uppercase tracking-[0.25em] text-textSecondary/60 transition-colors hover:text-textSecondary">{backText}</button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* An eye, in pixels, open: the room sees you before you see it. */
+function EyeIcon() {
+    const rows = ['....#####....', '..##.....##..', '.#...###...#.', '#...#####...#', '#...##.##...#', '#...#####...#', '.#...###...#.', '..##.....##..', '....#####....'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 13 9" width="52" height="36" shapeRendering="crispEdges" className="we-gate-eye">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
     );
 }
 

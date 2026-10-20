@@ -63,9 +63,10 @@
 .we-foot { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .we-foot > * { pointer-events: auto; }
 /* what a screen puts in a band: one row, the body's width and gutters */
-.we-gate { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; width: 100%; background: #050505; border: 0; cursor: pointer; }
-.we-gate-text { animation: we-gate-pulse 2.6s ease-in-out infinite; }
-@keyframes we-gate-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.9; } }
+.we-gate { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; width: 100%; background: #050505; padding: max(16px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
+/* the eye blinks now and then: a slow lid, closed for a frame */
+.we-gate-eye { animation: we-gate-blink 5.2s steps(1, end) infinite; transform-origin: 50% 50%; }
+@keyframes we-gate-blink { 0%, 91%, 100% { transform: scaleY(1); } 93%, 95% { transform: scaleY(0.12); } }
 .we-band-row { width: 100%; max-width: 520px; padding: 0 20px; display: flex; align-items: center; gap: 4px; }
 /* The body is a stacking context. The home screen's fixed haze backdrop lives
    inside it at a negative z-index, so it paints beneath every button, text and
