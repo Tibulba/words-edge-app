@@ -61,11 +61,12 @@ export default function GateEye({ className = '' }) {
             const ry = ROWS * 0.46 * open;
             // the gaze wanders; the pupil breathes
             // the gaze: toward the pointer while there is one (and for a few seconds after), else wandering
-            const wx = still ? 0 : Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.11 + 1) * 0.08;
-            const wy = still ? 0 : Math.cos(t * 0.29) * 0.12;
+            const wx = still ? 0 : Math.sin(t * 0.31) * 0.22 + Math.sin(t * 0.09 + 1) * 0.1;
+            const wy = still ? 0 : Math.cos(t * 0.23) * 0.14;
             const following = aim && now - aimSeen < 4000;
-            const tx = following ? aim.x * 0.42 : wx, ty = following ? aim.y * 0.3 : wy;
-            look = { x: look.x + (tx - look.x) * 0.12, y: look.y + (ty - look.y) * 0.12 };
+            const tx = following ? aim.x * 0.6 : wx, ty = following ? aim.y * 0.42 : wy;
+            // it turns slowly: a heavy eye, not a cursor
+            look = { x: look.x + (tx - look.x) * 0.035, y: look.y + (ty - look.y) * 0.035 };
             const gx = look.x, gy = look.y;
             const dil = 0.42 + (still ? 0 : 0.09 * Math.sin(t * 0.9) + 0.05 * Math.sin(t * 2.3));
             const icx = cx + gx * rx * 0.45, icy = cy + gy * ROWS * 0.16;
