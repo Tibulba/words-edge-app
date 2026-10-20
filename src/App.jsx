@@ -11,6 +11,7 @@ import Duel from './components/Duel';
 import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
 import { startMusic, stopMusic, duckMusic } from './lib/music';
 import { FrameContext } from './components/Frame';
+import GateEye from './components/GateEye';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -190,36 +191,38 @@ export default function App() {
  * button or the key), is the gesture browsers need before any sound, so the
  * music begins with it and the title reveals after.
  */
+const GATE_LINES = ['The eye is open,', 'the hour is late.', 'Speak the word', 'and pass the gate.'];
 function Gate({ onEnter }) {
+    const full = GATE_LINES.join('\n');
+    const [n, setN] = useState(0); // letters typed so far
+    useEffect(() => {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(full.length); return undefined; }
+        let id = 0;
+        const start = setTimeout(() => {
+            id = setInterval(() => setN((k) => { if (k + 1 >= full.length) clearInterval(id); return Math.min(full.length, k + 1); }), 46);
+        }, 700);
+        return () => { clearTimeout(start); clearInterval(id); };
+    }, [full]);
     useEffect(() => {
         const onKey = (e) => { if (e.key === 'Enter') onEnter(); };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [onEnter]);
+    const done = n >= full.length;
     return (
         <div className="we-gate" role="dialog" aria-labelledby="gate-q">
             <div className="w-full max-w-[520px] px-5 text-center">
-                <div className="glitch-in flex justify-center text-accent"><EyeIcon /></div>
-                <h1 id="gate-q" className="glitch-in mt-8 font-heading text-3xl font-bold leading-tight tracking-tight sm:text-4xl" style={{ animationDelay: '0.4s' }}>
-                    The eye is open,<br />the hour is late.<br /><span className="outline-text">Speak the word</span><br />and pass the gate.
+                <div className="glitch-in flex justify-center"><GateEye /></div>
+                {/* the lines are typed; the finished text sits invisible underneath so nothing moves as they come */}
+                <h1 id="gate-q" aria-label={full} className="relative mt-8 whitespace-pre-line font-data text-[19px] leading-relaxed tracking-[0.02em] text-textPrimary sm:text-[23px]">
+                    <span aria-hidden="true" className="invisible block">{full}</span>
+                    <span aria-hidden="true" className="absolute inset-0 block">{full.slice(0, n)}{!done && <span className="duel-caret text-accent">▮</span>}</span>
                 </h1>
-                <div className="glitch-in mt-10 flex justify-center" style={{ animationDelay: '1s' }}>
-                    <button type="button" onClick={onEnter} autoFocus className="monolithic-btn is-primary px-12 py-4 font-data text-[14px] uppercase tracking-[0.12em]">Enter</button>
+                <div className={`mt-10 flex justify-center transition-opacity duration-700 ${done ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+                    <button type="button" onClick={onEnter} className="monolithic-btn is-primary px-12 py-4 font-data text-[14px] uppercase tracking-[0.12em]">Enter</button>
                 </div>
             </div>
         </div>
-    );
-}
-
-/* An eye, in pixels, open: the room sees you before you see it. */
-function EyeIcon() {
-    const rows = ['....#####....', '..##.....##..', '.#...###...#.', '#...#####...#', '#...##.##...#', '#...#####...#', '.#...###...#.', '..##.....##..', '....#####....'];
-    const cells = [];
-    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
-    return (
-        <svg aria-hidden="true" viewBox="0 0 13 9" width="52" height="36" shapeRendering="crispEdges" className="we-gate-eye">
-            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
-        </svg>
     );
 }
 

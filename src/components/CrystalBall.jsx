@@ -188,6 +188,7 @@ function field(x, y, ridge) {
     return f * (1 - ridge) + r * ridge;
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export { field }; // the gate's eye is cut from the same smoke
 
 // Part the field around the pointer: push the sample coordinates away and
 // thin the density. `p` and (x, y) in the same units.
