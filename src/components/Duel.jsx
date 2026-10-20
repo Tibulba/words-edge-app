@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Back } from './Nav';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
-import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, botAim, randomShields, roomCode, viewFor } from '../game/duel';
+import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -11,7 +11,8 @@ import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound
  * numbers are shields left. Rules in game/duel.js.
  *
  * The match screen is three bands: the opponent on top - their grid, which is
- * where you aim, and what they are doing right now - the card in the middle
+ * where you aim, and what they are doing right now, down to the letters they
+ * are typing - the card in the middle
  * with your answer under it, and your own grid at the foot with your shields
  * and their shots on it.
  *
@@ -44,42 +45,66 @@ function ShieldGlyph({ broken = false }) {
     );
 }
 
-/* A 4 x 4 grid. `marks` maps cell -> 'shield' | 'broken'; `onPick` makes every cell but a broken shield a button. */
-function Grid({ marks, onPick = null, size = 'max-w-[220px]' }) {
+/*
+ * A 4 x 4 grid. `marks` maps cell -> 'shield' | 'broken' | 'miss' (a miss is
+ * only ever shown on your OWN grid: where they shot you). `onPick` makes every
+ * cell but a broken shield a button; `onHover` reports the cell under the
+ * cursor. `hover` draws the other player's cursor as a crosshair on a cell;
+ * `impact` pulses the cell a shot just landed on. A broken shield looks
+ * disabled as well as cracked.
+ */
+function Grid({ marks, onPick = null, onHover = null, hover = null, impact = null, size = 'max-w-[220px]' }) {
     const cells = [];
     for (let c = 0; c < CELLS; c++) cells.push(c);
     return (
-        <div className={`mx-auto grid w-full gap-1 ${size}`} style={{ gridTemplateColumns: `repeat(${GRID}, minmax(0, 1fr))` }}>
+        <div className={`mx-auto grid w-full gap-1 ${size}`} style={{ gridTemplateColumns: `repeat(${GRID}, minmax(0, 1fr))` }} onPointerLeave={() => onHover?.(null)}>
             {cells.map((c) => {
                 const m = marks[c];
-                const canPick = !!onPick && (!m || m === 'shield');
+                const canPick = !!onPick && m !== 'broken';
+                const isHover = hover === c, isImpact = impact === c;
                 return (
                     <button
                         key={c}
                         type="button"
                         disabled={!canPick}
                         onClick={() => onPick?.(c)}
-                        aria-label={`Cell ${Math.floor(c / GRID) + 1}-${(c % GRID) + 1}${m ? `, ${m}` : ''}`}
+                        onPointerEnter={() => onHover?.(c)}
+                        aria-label={`Cell ${Math.floor(c / GRID) + 1}-${(c % GRID) + 1}${m ? `, ${m}` : ''}${isHover ? ', their cursor' : ''}${isImpact ? ', hit here' : ''}`}
                         className={`relative aspect-square border font-data text-[11px] transition-colors ${
-                            m === 'broken' ? 'border-accent bg-accent/20 text-accent'
+                            m === 'broken' ? 'border-surfaceLight bg-surfaceLight/30 text-textSecondary/50 opacity-60'
                             : m === 'shield' ? 'border-accent/70 text-accent'
                             : 'border-surfaceLight text-textSecondary'
-                        } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''}`}
+                        } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''} ${isHover ? 'ring-2 ring-accent/70 ring-offset-0' : ''} ${isImpact ? 'animate-[glitch-in_0.46s_steps(1,end)_both] border-accent' : ''}`}
                     >
                         {m === 'shield' && <ShieldGlyph />}
                         {m === 'broken' && <ShieldGlyph broken />}
+                        {m === 'miss' && <span className="absolute inset-0 flex items-center justify-center text-textSecondary/60">·</span>}
+                        {isHover && <Crosshair />}
                     </button>
                 );
             })}
         </div>
     );
 }
+/* The other player's cursor: a crosshair in pixels. */
+function Crosshair() {
+    const rows = ['..#..', '..#..', '##.##', '..#..', '..#..'];
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
+    return (
+        <svg aria-hidden="true" viewBox="0 0 5 5" className="absolute inset-0 m-auto h-[40%] w-auto text-accent" shapeRendering="crispEdges">
+            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
+        </svg>
+    );
+}
 
-// What a grid shows: shields (your own), and broken shields - which stay on
-// the board. Misses are never shown; you remember them, or you don't.
+// What a grid shows. Your own grid (showShields): your shields, the ones they
+// broke, and where their shots landed - you can see your own board. Their
+// grid: only the shields you broke; your misses are never shown, you remember
+// them or you don't.
 const marksFor = (pl, { showShields }) => {
     const marks = {};
-    if (showShields) for (const c of pl.shields) marks[c] = 'shield';
+    if (showShields) { for (const c of pl.shields) marks[c] = 'shield'; for (const c of pl.missed) marks[c] = 'miss'; }
     for (const c of pl.broken) marks[c] = 'broken';
     return marks;
 };
@@ -89,7 +114,7 @@ const shieldsLeft = (pl) => (pl.shields.length ? pl.shields.filter((c) => !pl.br
 function doing(pl, view, isShooter) {
     if (view.phase === 'shot') return isShooter ? 'aiming…' : 'waiting';
     if (pl.activity === 'answered') return 'answered';
-    if (pl.activity?.startsWith('typing:')) { const n = Number(pl.activity.slice(7)); return `typing · ${n} ${n === 1 ? 'letter' : 'letters'}`; }
+    if (pl.activity?.startsWith('typing:')) return `${pl.activity.slice(7)}▮`; // what they are typing, live
     if (pl.activity === 'thinking') return 'thinking…';
     if (pl.wrong > 0) return `${pl.wrong} wrong ${pl.wrong === 1 ? 'try' : 'tries'}`;
     return 'reading the card';
@@ -155,13 +180,25 @@ export default function Duel({ onExit }) {
             apply((mm) => setActivity(mm, BOT.id, 'thinking'));
             if (Math.random() > BOT_ANSWERS) return undefined;
             const delay = BOT_DELAY[0] + Math.random() * (BOT_DELAY[1] - BOT_DELAY[0]);
-            const typingAt = setTimeout(() => apply((mm) => setActivity(mm, BOT.id, `typing:${Math.max(1, Math.floor((mm.card?.target?.length || 4) / 2))}`)), delay * 0.6);
-            const id = setTimeout(() => apply((mm) => (mm.phase === 'answer' ? answer(mm, BOT.id, mm.card.target, performance.now()) : mm)), delay);
-            return () => { clearTimeout(id); clearTimeout(typingAt); };
+            // it types its word out, letter by letter, in the last part of its delay - you can read it
+            const timers = [];
+            const word = m.card.target; const start = delay * 0.55; const step = Math.max(120, (delay - start) / (word.length + 1));
+            for (let i = 1; i <= word.length; i++) timers.push(setTimeout(() => apply((mm) => setActivity(mm, BOT.id, `typing:${word.slice(0, i)}`)), start + step * i));
+            timers.push(setTimeout(() => apply((mm) => (mm.phase === 'answer' ? answer(mm, BOT.id, mm.card.target, performance.now()) : mm)), delay));
+            return () => timers.forEach(clearTimeout);
         }
         if (m.phase === 'shot' && m.shooter === BOT.id) {
-            const id = setTimeout(() => apply((mm) => (mm.shooter === BOT.id ? shoot(mm, BOT.id, botAim(mm, BOT.id), performance.now()) : mm)), 1400);
-            return () => clearTimeout(id);
+            // it thinks: the cursor wanders over a few cells, then it fires
+            const timers = [];
+            let at = 700;
+            const wander = 3 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < wander; i++) {
+                timers.push(setTimeout(() => apply((mm) => setHover(mm, BOT.id, Math.floor(Math.random() * CELLS))), at));
+                at += 500 + Math.random() * 900;
+            }
+            timers.push(setTimeout(() => apply((mm) => { const cell = botAim(mm, BOT.id); return setHover(mm, BOT.id, cell); }), at));
+            timers.push(setTimeout(() => apply((mm) => (mm.shooter === BOT.id ? shoot(mm, BOT.id, mm.players[BOT.id].hover ?? botAim(mm, BOT.id), performance.now()) : mm)), at + 900));
+            return () => timers.forEach(clearTimeout);
         }
         return undefined;
     }, [phaseKey, kind, stage, apply]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -170,7 +207,8 @@ export default function Duel({ onExit }) {
     const onMessage = useCallback((msg) => {
         if (kind === 'host') {
             if (msg.t === 'shields') { foeShields.current = msg.cells; foeInfo.current = { id: msg.id, name: msg.name || 'Them' }; setNote(`${msg.name || 'They'} placed their shields`); }
-            if (msg.t === 'typing') apply((m) => setActivity(m, msg.id, msg.n ? `typing:${msg.n}` : ''));
+            if (msg.t === 'typing') apply((m) => setActivity(m, msg.id, msg.text ? `typing:${msg.text}` : ''));
+            if (msg.t === 'hover') apply((m) => setHover(m, msg.id, msg.cell));
             if (msg.t === 'answer') apply((m) => answer(m, msg.id, msg.word, performance.now()));
             if (msg.t === 'shot') apply((m) => shoot(m, msg.id, msg.cell, performance.now()));
         } else if (kind === 'join') {
@@ -209,9 +247,9 @@ export default function Duel({ onExit }) {
     };
     const typed = (value) => {
         setEntry(value);
-        const n = value.trim().length;
-        if (isHost) apply((m) => setActivity(m, me.id, n ? `typing:${n}` : ''));
-        else room.current?.send({ t: 'typing', id: me.id, n });
+        const text = value.trim().toLowerCase().slice(0, 24);
+        if (isHost) apply((m) => setActivity(m, me.id, text ? `typing:${text}` : ''));
+        else room.current?.send({ t: 'typing', id: me.id, text });
     };
     const submit = () => {
         const word = entry.trim();
@@ -219,6 +257,11 @@ export default function Duel({ onExit }) {
         setEntry('');
         if (isHost) apply((m) => answer(m, me.id, word, performance.now()));
         else room.current?.send({ t: 'answer', id: me.id, word });
+    };
+    const hoverCell = (cell) => {
+        if (!view || view.phase !== 'shot' || view.shooter !== me.id) return;
+        if (isHost) apply((m) => setHover(m, me.id, cell));
+        else room.current?.send({ t: 'hover', id: me.id, cell });
     };
     const aim = (cell) => {
         if (!view || view.phase !== 'shot' || view.shooter !== me.id) return;
@@ -328,7 +371,7 @@ export default function Duel({ onExit }) {
             : shooterIsMe ? 'Your shot' : `${foe.name} is aiming`;
         const sub = result
             ? result.t === 'hit' ? `${shieldsLeft(target)} ${shieldsLeft(target) === 1 ? 'shield' : 'shields'} left · it stays on the board`
-            : shooterIsMe ? (result.again ? 'You had tried that cell before' : 'No mark is left. Remember it.') : 'No mark is left on your grid'
+            : shooterIsMe ? (result.again ? 'You had tried that cell before' : 'No mark is left. Remember it.') : 'Their shot is marked on your grid'
             : shooterIsMe ? `${word ? `${word} · ` : ''}pick a cell on their grid` : `${word ? `${word} · ` : ''}they were first`;
         return (
             <div className="pt-2">
@@ -340,7 +383,14 @@ export default function Duel({ onExit }) {
                 <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${result?.t === 'hit' ? 'text-accent' : ''}`}>{headline}</div>
                 <p className="mt-2 text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
                 <div className="mt-8">
-                    <Grid marks={marksFor(target, { showShields: !shooterIsMe })} onPick={iShoot ? aim : null} size="max-w-[330px]" />
+                    <Grid
+                        marks={marksFor(target, { showShields: !shooterIsMe })}
+                        onPick={iShoot ? aim : null}
+                        onHover={iShoot ? hoverCell : null}
+                        hover={!shooterIsMe && view.phase === 'shot' ? view.players[view.shooter]?.hover ?? null : null}
+                        impact={result ? result.cell ?? null : null}
+                        size="max-w-[330px]"
+                    />
                 </div>
                 <div className="mt-6 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                     <span>{shooterIsMe ? 'Their shields' : 'Your shields'}</span><span>{shieldsLeft(target)} left</span>
@@ -357,9 +407,6 @@ export default function Duel({ onExit }) {
                 <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} {shieldsLeft(foe) === 1 ? 'shield' : 'shields'}</span>
             </div>
             <div className={`mt-1 text-center font-data text-[11px] uppercase tracking-[0.2em] ${theyShoot ? 'text-accent' : 'text-textSecondary'}`}>{doing(foe, view, theyShoot)}</div>
-            <div className="mt-3">
-                <Grid marks={marksFor(foe, { showShields: false })} size="max-w-[200px]" />
-            </div>
             <div className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                 {lastShot && lastShot.round === view.round - 1 && lastShot.t === 'hit' ? `${lastShot.id === me.id ? 'You' : foe.name} broke a shield` : ''}
             </div>
@@ -385,12 +432,9 @@ export default function Duel({ onExit }) {
                 {verdict && !verdict.ok ? verdict.message : view.phase === 'answer' ? 'First right word takes the shot' : ''}
             </p>
 
-            {/* ── foot: your grid, your shields, their shots ───────────────── */}
-            <div className="mt-5 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                <span>Your grid</span><span>{shieldsLeft(mine)} {shieldsLeft(mine) === 1 ? 'shield' : 'shields'}</span>
-            </div>
-            <div className="mt-2">
-                <Grid marks={marksFor(mine, { showShields: true })} size="max-w-[200px]" />
+            {/* ── foot: your shields, counted; the grids wait for the attack ──── */}
+            <div className="mt-8 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                Your shields · {shieldsLeft(mine)}
             </div>
         </div>
     );

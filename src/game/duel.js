@@ -28,14 +28,14 @@ export const GRID = 4;
 export const CELLS = GRID * GRID;
 export const SHIELDS = 3;
 export const CARD_MS = 20000;   // nobody answers within this and the card is thrown away
-export const SHOT_MS = 10000;   // the shooter has this long to aim
+export const SHOT_MS = 25000;   // the shooter has this long to aim - time to think
 export const REVEAL_MS = 1800;  // the shot's result stays on screen this long before the next card
 
 export function newMatch({ seed = Math.floor(Math.random() * 1e9), players }) {
     // players: [{ id, name, shields: [cell, cell, cell] }, { ... }]
     const p = {};
     for (const pl of players) {
-        p[pl.id] = { id: pl.id, name: pl.name, shields: [...pl.shields], broken: [], missed: [], alive: true, activity: '', wrong: 0 };
+        p[pl.id] = { id: pl.id, name: pl.name, shields: [...pl.shields], broken: [], missed: [], alive: true, activity: '', wrong: 0, hover: null };
     }
     return { seed, rng: makeRng(seed), round: 0, cleared: 0, phase: 'lobby', card: null, deadline: 0, shooter: null, players: p, order: players.map((x) => x.id), winner: null, log: [], recent: [], lastVerdict: null };
 }
@@ -47,8 +47,14 @@ export function startRound(m, now) {
     const card = drawCard(m.rng, m.cleared, m.recent);
     const recent = [...m.recent.slice(-5), card];
     const players = {};
-    for (const id of m.order) players[id] = { ...m.players[id], activity: '', wrong: 0 };
+    for (const id of m.order) players[id] = { ...m.players[id], activity: '', wrong: 0, hover: null };
     return { ...m, round, phase: 'answer', card, deadline: now + CARD_MS, shooter: null, players, recent, lastVerdict: null, log: [...m.log, { round, t: 'card', label: card.prompt.label }] };
+}
+
+// Where the shooter's cursor is, for the other to see: the cell under it, or null.
+export function setHover(m, id, cell) {
+    if (m.phase !== 'shot' || m.shooter !== id || !m.players[id] || m.players[id].hover === cell) return m;
+    return { ...m, players: { ...m.players, [id]: { ...m.players[id], hover: cell } } };
 }
 
 // What a player is doing, for the other to see: 'typing' (with how many letters), 'thinking', ''.
