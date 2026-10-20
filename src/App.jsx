@@ -9,6 +9,7 @@ import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
 import { unlock, soundOn, setSoundOn } from './lib/sfx';
+import { startMusic, stopMusic, duckMusic } from './lib/music';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -34,12 +35,17 @@ export default function App() {
     useEffect(() => {
         const onPop = () => setScreen('home');
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
-        // browsers keep audio locked until a gesture: the first tap or key opens it
-        const onGesture = () => unlock();
+        // browsers keep audio locked until a gesture: the first tap or key opens
+        // it, and the room's music starts with it (after its own fade-in)
+        const onGesture = () => { unlock(); setTimeout(startMusic, 400); };
+        const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
+        document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
         window.addEventListener('pointerdown', onGesture, { passive: true }); window.addEventListener('keydown', onGesture);
-        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); };
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); document.removeEventListener('visibilitychange', onVis); };
     }, []);
+    // the music sits under a run or a duel, and comes back up on the home screen
+    useEffect(() => { duckMusic(screen === 'play' || screen === 'fools' || screen === 'duel'); }, [screen]);
     const home = () => setScreen('home');
 
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
@@ -133,7 +139,7 @@ export default function App() {
                     </button>
                 )}
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
-                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
+                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) startMusic(); else stopMusic(); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
                 </button>
             </div>

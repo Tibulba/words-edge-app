@@ -32,6 +32,8 @@ function graph() {
 }
 // Browsers keep the context suspended until a gesture; call this from one.
 export function unlock() { const c = graph(); if (c && c.state === 'suspended') c.resume(); }
+// The context and master bus, for the music to share (null if unsupported).
+export function audioGraph() { const c = graph(); return c ? { ctx: c, master } : null; }
 
 // ── building blocks ─────────────────────────────────────────────────────────
 function env(c, t0, { a = 0.005, d = 0.2, peak = 1, to = master } = {}) {
