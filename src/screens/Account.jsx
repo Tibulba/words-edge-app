@@ -19,10 +19,10 @@ export default function Account({ user, onBack }) {
     const [sent, setSent] = useState(false);
     const [handle, setH] = useState(nameOf(user));
     useEffect(() => { setH(nameOf(user)); }, [user]);
-    if (!hasCloud) return <div className="pt-6"><ScreenHead onBack={onBack} title="Account" /><p className="mt-4 font-heading text-base text-textSecondary">Accounts are not switched on in this build.</p></div>;
+    if (!hasCloud) return <div className="pt-1"><ScreenHead onBack={onBack} title="Account" /><p className="mt-4 font-heading text-base text-textSecondary">Accounts are not switched on in this build.</p></div>;
     if (user) {
         return (
-            <div className="pt-6">
+            <div className="pt-1">
                 <ScreenHead onBack={onBack} title="Your name on the board" />
                 <div className="mt-4 flex gap-2">
                     <input value={handle} onChange={(e) => setH(e.target.value.slice(0, 20))} aria-label="Your name" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-3 py-3 font-heading text-lg outline-none focus:border-accent/60" />
@@ -34,7 +34,7 @@ export default function Account({ user, onBack }) {
         );
     }
     return (
-        <div className="pt-6">
+        <div className="pt-1">
             <ScreenHead onBack={onBack} title="Get on the board" />
             <p className="mt-2 font-heading text-base text-textSecondary">Sign in and your best run goes on the all-time leaderboard. No password: Google, or a link by email.</p>
             <button type="button" onClick={signInWithGoogle} className="monolithic-btn mt-6 w-full px-6 py-4 font-data text-[13px] uppercase tracking-[0.12em]">Continue with Google</button>

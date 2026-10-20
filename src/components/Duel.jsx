@@ -328,7 +328,7 @@ export default function Duel({ onExit }) {
 
     if (stage === 'menu') {
         return (
-            <div className="pt-6">
+            <div className="pt-1">
                 {head('Duel')}
                 <p className="mt-2 font-heading text-base text-textSecondary">
                     Same card, both of you. The first right word takes a shot at the other grid. Find their three shields, and the next shot ends it.
@@ -351,7 +351,7 @@ export default function Duel({ onExit }) {
         const placed = {}; for (const c of shields) placed[c] = 'shield'; // (not `marks`: that is the setting)
         const toggle = (c) => setShields((s) => (s.includes(c) ? s.filter((x) => x !== c) : s.length < SHIELDS ? [...s, c] : s));
         return (
-            <div className="pt-6">
+            <div className="pt-1">
                 {stage === 'place' ? (
                     <ScreenHead
                         onBack={onExit}
@@ -402,7 +402,7 @@ export default function Duel({ onExit }) {
     if (stage === 'over') {
         const won = view.winner === me.id;
         return (
-            <div className="pt-6 text-center duel-enter">
+            <div className="pt-1 text-center duel-enter">
                 <div className={`glitch-in mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
                 <p className="mt-3 font-heading text-base text-textSecondary">{won ? 'Their shields fell and your shot got through.' : 'Your shields fell and their shot got through.'}</p>
                 <div className="mx-auto mt-8 grid max-w-[460px] grid-cols-2 gap-4">

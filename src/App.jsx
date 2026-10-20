@@ -43,20 +43,32 @@ export default function App() {
     const home = () => setScreen('home');
 
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
-    if (screen === 'play') return <div className="we-shell"><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
+    // Every page sits in the same frame: a top band, the body starting right
+    // under it, a footer - so headlines land in the same spot.
+    const page = (body, label) => (
+        <div className="we-shell we-shell--page">
+            <div className="we-top"><span className="font-data text-[10px] uppercase tracking-[0.3em] text-textSecondary/50">{label}</span></div>
+            <div className="we-body">{body}</div>
+            <div className="we-foot"><span className="font-data text-[10px] uppercase tracking-[0.3em] text-textSecondary/40">Words Edge · free · no ads</span></div>
+        </div>
+    );
+    if (screen === 'play') return page(<WordsEdge onExit={home} onRun={onRun} />, 'A run');
     // Fool's mode: no onRun - its scores never go to the board
-    if (screen === 'fools') return <div className="we-shell"><div className="we-body"><WordsEdge mode="fools" onExit={home} /></div></div>;
-    if (screen === 'duel') return <div className="we-shell"><div className="we-body"><Duel onExit={home} /></div></div>;
-    if (screen === 'collection') return <div className="we-shell"><div className="we-body"><Collection onBack={home} /></div></div>;
-    if (screen === 'about') return <div className="we-shell"><div className="we-body"><About onBack={home} /></div></div>;
-    if (screen === 'board') return <div className="we-shell"><div className="we-body"><Leaderboard user={user} onBack={home} onSignIn={() => go('account')} /></div></div>;
-    if (screen === 'account') return <div className="we-shell"><div className="we-body"><Account user={user} onBack={home} /></div></div>;
+    if (screen === 'fools') return page(<WordsEdge mode="fools" onExit={home} />, "Fool's mode");
+    if (screen === 'duel') return page(<Duel onExit={home} />, 'Duel');
+    if (screen === 'collection') return page(<Collection onBack={home} />, 'Your arcana');
+    if (screen === 'about') return page(<About onBack={home} />, 'About');
+    if (screen === 'board') return page(<Leaderboard user={user} onBack={home} onSignIn={() => go('account')} />, 'The board');
+    if (screen === 'account') return page(<Account user={user} onBack={home} />, 'Account');
 
     const h = history(); const owned = collection(); const have = Object.keys(owned).length;
     const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
-        <div className="we-shell">
+        <div className="we-shell we-shell--title">
+            {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}
+            <div className="we-top" aria-hidden="true" />
+            <div className="we-foot" aria-hidden="true" />
             <div className="we-body">
             {/* The page glitches in, piece by piece - the mark, the line, the
                 buttons, the small type - the same entrance the cards use. The ball
@@ -232,7 +244,7 @@ function Collection({ onBack }) {
     const have = Object.keys(owned).length;
     const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
     return (
-        <div className="pt-6">
+        <div className="pt-1">
             <ScreenHead
                 onBack={onBack}
                 title="Your arcana"
@@ -253,7 +265,7 @@ function Collection({ onBack }) {
 
 function About({ onBack }) {
     return (
-        <div className="pt-6 font-heading text-base leading-relaxed text-textPrimary">
+        <div className="pt-1 font-heading text-base leading-relaxed text-textPrimary">
             <ScreenHead onBack={onBack} title="About" />
             <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you unlock cards of the arcana for how it went.</p>
             <p className="mt-4">It is free, with no ads and no account. Your collection lives on this device.</p>
