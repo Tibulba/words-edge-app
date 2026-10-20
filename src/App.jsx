@@ -10,6 +10,7 @@ import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
 import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
 import { startMusic, stopMusic, duckMusic } from './lib/music';
+import { FrameContext } from './components/Frame';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -28,6 +29,10 @@ export default function App() {
     // early returns: a hook after them renders on the home screen only, and the
     // moment the screen changes React sees fewer hooks and throws.
     const playRef = useRef(null);
+    // the page frame's bands, handed to the screens (see components/Frame.jsx)
+    const [bands, setBands] = useState({ top: null, foot: null });
+    const topRef = (n) => { if (n) setBands((b) => (b.top === n ? b : { ...b, top: n })); };
+    const footRef = (n) => { if (n) setBands((b) => (b.foot === n ? b : { ...b, foot: n })); };
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
@@ -53,21 +58,23 @@ export default function App() {
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
     // Every page sits in the same frame: a top band, the body starting right
     // under it, a footer - so headlines land in the same spot.
-    const page = (body, label) => (
-        <div className="we-shell we-shell--page">
-            <div className="we-top"><span className="font-data text-[10px] uppercase tracking-[0.3em] text-textSecondary/50">{label}</span></div>
-            <div className="we-body">{body}</div>
-            <div className="we-foot"><span className="font-data text-[10px] uppercase tracking-[0.3em] text-textSecondary/40">Words Edge · free · no ads</span></div>
-        </div>
+    const page = (body) => (
+        <FrameContext.Provider value={bands}>
+            <div className="we-shell we-shell--page">
+                <div className="we-top" ref={topRef} />
+                <div className="we-body">{body}</div>
+                <div className="we-foot" ref={footRef} />
+            </div>
+        </FrameContext.Provider>
     );
-    if (screen === 'play') return page(<WordsEdge onExit={home} onRun={onRun} />, 'A run');
+    if (screen === 'play') return page(<WordsEdge onExit={home} onRun={onRun} />);
     // Fool's mode: no onRun - its scores never go to the board
-    if (screen === 'fools') return page(<WordsEdge mode="fools" onExit={home} />, "Fool's mode");
-    if (screen === 'duel') return page(<Duel onExit={home} />, 'Duel');
-    if (screen === 'collection') return page(<Collection onBack={home} />, 'Your arcana');
-    if (screen === 'about') return page(<About onBack={home} />, 'About');
-    if (screen === 'board') return page(<Leaderboard user={user} onBack={home} onSignIn={() => go('account')} />, 'The board');
-    if (screen === 'account') return page(<Account user={user} onBack={home} />, 'Account');
+    if (screen === 'fools') return page(<WordsEdge mode="fools" onExit={home} />);
+    if (screen === 'duel') return page(<Duel onExit={home} />);
+    if (screen === 'collection') return page(<Collection onBack={home} />);
+    if (screen === 'about') return page(<About onBack={home} />);
+    if (screen === 'board') return page(<Leaderboard user={user} onBack={home} onSignIn={() => go('account')} />);
+    if (screen === 'account') return page(<Account user={user} onBack={home} />);
 
     const h = history(); const owned = collection(); const have = Object.keys(owned).length;
     const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode

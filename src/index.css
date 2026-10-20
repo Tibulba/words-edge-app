@@ -62,6 +62,8 @@
 .we-top > * { pointer-events: auto; }
 .we-foot { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .we-foot > * { pointer-events: auto; }
+/* what a screen puts in a band: one row, the body's width and gutters */
+.we-band-row { width: 100%; max-width: 520px; padding: 0 20px; display: flex; align-items: center; gap: 4px; }
 /* The body is a stacking context. The home screen's fixed haze backdrop lives
    inside it at a negative z-index, so it paints beneath every button, text and
    logo in the body; the body has no background of its own to hide it. */
