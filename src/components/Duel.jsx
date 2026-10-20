@@ -331,7 +331,7 @@ export default function Duel({ onExit }) {
             <Back onClick={onExit} className="-ml-[21px]" />
             <span className="font-heading text-2xl font-bold tracking-tight">Duel</span>
             <Hint label="The duel" className="ml-2">
-                <p className="font-heading text-base leading-relaxed text-textPrimary">Pick three cells on your grid. The other player never sees where they are. Then the cards: the same one for both of you, and the first right word takes a shot at the other grid. Hit a shield and it breaks and stays broken; hit nothing and nothing shows on their side. Once your three shields are gone, the next word against you ends the match. There are no points here.</p>
+                <p className="font-heading text-base leading-relaxed text-textPrimary">Two players, one card at a time. The first right word takes a shot at the other player's hidden shields. Three shields each, no points: the last one standing wins.</p>
             </Hint>
             {kind !== 'bot' && code && <span className="ml-auto font-data text-[12px] uppercase tracking-[0.3em] text-accent">{code}</span>}
         </TopBand>
