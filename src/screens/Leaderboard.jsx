@@ -7,10 +7,10 @@ export default function Leaderboard({ user, onBack, onSignIn }) {
     const [rows, setRows] = useState(null);
     const [me, setMe] = useState(null);
     useEffect(() => { topScores(50).then(setRows); if (user) myRank(user).then(setMe); }, [user]);
-    if (!hasCloud) return <div className="pt-6"><ScreenHead onBack={onBack} title="All time" /><p className="mt-4 font-heading text-base text-textSecondary">The board is not switched on in this build.</p></div>;
+    if (!hasCloud) return <div className="pt-1"><ScreenHead onBack={onBack} title="All time" /><p className="mt-4 font-heading text-base text-textSecondary">The board is not switched on in this build.</p></div>;
     const mine = nameOf(user);
     return (
-        <div className="pt-6">
+        <div className="pt-1">
             <ScreenHead onBack={onBack} title="All time" right={me && <span className="font-data text-[11px] uppercase tracking-[0.12em] text-accent">You · #{me.rank}</span>} />
             {!user && (
                 <button type="button" onClick={onSignIn} className="mt-3 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in to get on it →</button>

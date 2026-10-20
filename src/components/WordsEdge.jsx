@@ -4,6 +4,9 @@ import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
+import { TopBand } from './Frame';
+import Underline from './Underline';
+import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -87,6 +90,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
+        play('deal');
         if (fools) { setOptions(optionsFor(next, rng.current)); setStruck([]); }
         setValue(START_SCORE * next.multiplier);
         setEntry('');
@@ -159,6 +163,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }, [phase, card, autoFocus]);
 
     const reject = (text, canOverride) => {
+        play('wrong');
         setMessage(text);
         setOverridable(canOverride);
         setShake(true);
@@ -166,6 +171,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     };
 
     const advance = (gained, solved = false) => {
+        if (solved) play('right');
         const next = score + gained;
         setScore(next);
         const count = cleared + 1;
@@ -348,19 +354,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     } else {
         screen = (
         <div>
-            {/* Score / value */}
-            <div className="flex items-end justify-between border-b border-surfaceLight pb-3">
-                {/* the way home sits with the score, not in a corner of its own */}
-                <div className="flex items-center gap-1">
-                    {onExit && <Back onClick={onExit} className="-ml-3" />}
-                    <div className="text-left">
-                        <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
-                            {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}
-                        </div>
-                        <div className={`font-heading text-2xl font-bold ${bleeding ? 'text-accent' : ''}`}>{score}</div>
+            {/* The top band: the way home and the points, in the same spot every run */}
+            <TopBand>
+                {onExit && <Back onClick={onExit} className="-ml-[21px]" />}
+                <div className="text-left">
+                    <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
+                        {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}
                     </div>
+                    <div className={`font-heading text-2xl font-bold leading-tight ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
-                <div className="text-right">
+                <div className="ml-auto text-right">
                     <div className="flex items-center justify-end gap-2">
                         {card.multiplier > 1 && (
                             // keyed on the multiplier so a new tier remounts it and it glitches in
@@ -370,12 +373,12 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                         )}
                         <span className="font-data text-[11px] uppercase tracking-[0.1em] text-textSecondary">Value</span>
                     </div>
-                    <div className="font-heading text-2xl font-bold text-accent">{value}</div>
+                    <div className="font-heading text-2xl font-bold leading-tight text-accent">{value}</div>
                 </div>
-            </div>
+            </TopBand>
 
             {/* The card */}
-            <div className="mt-6 text-center">
+            <div className="text-center">
                 <div className="font-heading font-bold tracking-tight text-3xl sm:text-4xl">
                     {card.prompt.label}
                 </div>
@@ -390,7 +393,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
             {/* Entry: the four options in Fool's mode, the input otherwise */}
             {fools ? (
-                <div className={`mt-6 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <>
+                <Underline className="mt-6" fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
+                <div className={`mt-3 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                     {options.map((o) => {
                         const out = struck.includes(o.word);
                         return (
@@ -406,21 +411,24 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                         );
                     })}
                 </div>
+                </>
             ) : (
-            <input
-                ref={inputRef}
-                value={entry}
-                onChange={(e) => setEntry(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-                placeholder="Type a word"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck="false"
-                aria-label="Your answer"
-                className={`mt-6 w-full border-b-2 bg-transparent py-3 text-center font-heading text-2xl outline-none transition-colors placeholder:text-textSecondary/40 ${
-                    message && !overridable ? 'border-accent' : 'border-surfaceLight focus:border-accent/60'
-                } ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
-            />
+            /* the line you write on is the clock: the card's value, red, draining to grey */
+            <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <input
+                    ref={inputRef}
+                    value={entry}
+                    onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    placeholder="Type a word"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck="false"
+                    aria-label="Your answer"
+                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40"
+                />
+                <Underline fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
+            </div>
             )}
 
             {hint && (

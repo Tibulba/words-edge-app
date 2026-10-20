@@ -134,9 +134,10 @@ const BACKDROP = {
     // Motion is mostly the warp writhing; the turn is so slow (one lap in six
     // minutes) that it reads as drift, not a wheel - at 90s he could see it
     // rotating. The warp is bigger and slower-scaled: wide curls.
-    flow: { turn: Math.PI * 2 / 360000, wScale: 0.016, wSpeed: 0.00008, wAmp: 2.2 },
+    // slower than it was: at 0.00008 the bright band flashed in and out like lightning
+    flow: { turn: Math.PI * 2 / 360000, wScale: 0.016, wSpeed: 0.00003, wAmp: 2.2 },
     ridge: 0.5,
-    lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.00005 },
+    lobe: { scale: 0.05, floor: 0.5, gain: 0.75, speed: 0.000025 },
     // the bright band is a thin vein; the two dark ones are the body of the smoke
     bands: [[0.74, BLOOD], [0.58, DEEP], [0.44, DEEP], [0.28, DEEPER]],
     wind: {
@@ -187,6 +188,7 @@ function field(x, y, ridge) {
     return f * (1 - ridge) + r * ridge;
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export { field }; // the gate's eye is cut from the same smoke
 
 // Part the field around the pointer: push the sample coordinates away and
 // thin the density. `p` and (x, y) in the same units.
@@ -431,7 +433,7 @@ function renderBackdrop(buf, cols, rows, t, focus, wind, frame, k, floor, reveal
             // dark enough to read against.
             if (focus && y > focus.y + focus.r * 0.6 && (col === RED || col === BLOOD)) col = DEEP;
             // light grain, so the big cells don't read as flat
-            const g = (hash(x + frame * 7, y + frame * 13) - 0.5) * 14;
+            const g = (hash(x + frame * 7, y + frame * 13) - 0.5) * 8; // light grain; at 14 it shimmered
             z[i] = Math.max(0, Math.min(255, col[0] + g));
             z[i + 1] = Math.max(0, Math.min(255, col[1] + g));
             z[i + 2] = Math.max(0, Math.min(255, col[2] + g));
@@ -569,9 +571,12 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         function size() {
             const b = ballRef.current?.getBoundingClientRect();
             cellPx = b && b.width ? b.width / W : 2;
-            const band = Math.min(window.innerWidth, BACKDROP.maxWidth);
-            cols = Math.max(48, Math.floor(band / cellPx));
-            rows = Math.ceil(window.innerHeight / cellPx);
+            // A viewport can report 0 x 0 for a frame (a pane just opened, a tab
+            // not yet laid out); an empty image buffer throws and takes the app
+            // down with it, so never fewer than one row or 48 columns.
+            const band = Math.min(window.innerWidth || 0, BACKDROP.maxWidth);
+            cols = Math.max(48, Math.floor(band / cellPx) || 0);
+            rows = Math.max(1, Math.ceil((window.innerHeight || 0) / cellPx) || 0);
             canvas.width = cols; canvas.height = rows;
             // whole cells on screen: the CSS box is exactly cols x rows cells, so
             // nothing is resampled and the backdrop's pixel equals the ball's
@@ -641,11 +646,17 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         if (still) { window.addEventListener('resize', onResize); return () => window.removeEventListener('resize', onResize); }
         start();
         window.addEventListener('resize', onResize);
+        // and whenever the document or the ball canvas changes size without a
+        // resize event (a pane that lays out after mount, a font arriving): a
+        // backdrop sized from an unlaid-out viewport stayed a small blob
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+        ro?.observe(document.documentElement); if (ballRef.current) ro?.observe(ballRef.current);
         window.addEventListener('pointermove', onMove, { passive: true });
         document.addEventListener('pointerleave', onLeave);
         document.addEventListener('visibilitychange', onVis);
         return () => {
             stop();
+            ro?.disconnect();
             window.removeEventListener('resize', onResize);
             window.removeEventListener('pointermove', onMove);
             document.removeEventListener('pointerleave', onLeave);

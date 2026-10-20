@@ -51,10 +51,29 @@
 /* The app shell: one column, the width of a phone, and whatever it holds sits in the vertical
    middle of the screen, on a watch or a monitor alike; each screen carries its own way home beside its title */
 .we-shell { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
+/* Every page but the title has a top band and a footer of fixed height, and
+   its body starts right under the band - so a screen's headline lands in the
+   same spot whichever screen you enter. The title screen keeps its content
+   centred but reserves the same bands, so the rhythm matches. */
+:root { --we-top: 64px; --we-foot: 44px; }
+.we-shell--page { justify-content: flex-start; padding-top: calc(var(--we-top) + max(8px, env(safe-area-inset-top))); padding-bottom: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); }
+.we-shell--title { padding-top: calc(var(--we-top) + max(8px, env(safe-area-inset-top))); padding-bottom: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); }
+.we-top { position: fixed; top: 0; left: 0; right: 0; height: calc(var(--we-top) + max(8px, env(safe-area-inset-top))); padding-top: max(8px, env(safe-area-inset-top)); z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.we-top > * { pointer-events: auto; }
+.we-foot { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.we-foot > * { pointer-events: auto; }
+/* what a screen puts in a band: one row, the body's width and gutters */
+.we-gate { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; width: 100%; background: #050505; padding: max(16px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
+/* the eye blinks now and then: a slow lid, closed for a frame */
+.we-gate-eye { animation: we-gate-blink 5.2s steps(1, end) infinite; transform-origin: 50% 50%; }
+@keyframes we-gate-blink { 0%, 91%, 100% { transform: scaleY(1); } 93%, 95% { transform: scaleY(0.12); } }
+.we-band-row { width: 100%; max-width: 520px; padding: 0 20px; display: flex; align-items: center; gap: 4px; }
 /* The body is a stacking context. The home screen's fixed haze backdrop lives
    inside it at a negative z-index, so it paints beneath every button, text and
    logo in the body; the body has no background of its own to hide it. */
 .we-shell > .we-body { width: 100%; position: relative; z-index: 1; }
+/* a page's content sits centred between the bands; auto margins collapse to 0 when it is taller than the screen, so nothing is cut off above */
+.we-shell--page > .we-body { margin-block: auto; }
 
 /* The wordmark over the fumes: a wide, soft, dark halo so red type lifts off
    red haze. Two layers, since drop-shadow has no spread of its own. */

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Back, ScreenHead } from './Nav';
+import { Back, Hint } from './Nav';
+import { TopBand, FootBand } from './Frame';
+import { play } from '../lib/sfx';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
-import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
+import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -22,6 +24,7 @@ import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound
 const BOT = { id: 'bot', name: 'The computer' };
 const BOT_ANSWERS = 0.7;              // how often the computer finds a word before the card is thrown
 const BOT_DELAY = [3000, 9000];       // and how long it takes when it does
+const BOT_DELAY_SLOW = [9000, 15000]; // in the first rounds, while the player finds their feet
 const myId = () => `p-${Math.random().toString(36).slice(2, 8)}`;
 // Whether your own shots are marked on their grid. On by default; chosen before
 // the match, kept on this device. Off is the harder game: you remember.
@@ -39,12 +42,12 @@ function Rule({ label, value, accent = false }) {
 }
 
 /* A shield in pixels: a 5 x 6 badge; broken is the same with a crack through it. */
-function ShieldGlyph({ broken = false }) {
+function ShieldGlyph({ broken = false, className = 'absolute inset-0 m-auto h-[46%] w-auto' }) {
     const rows = broken ? ['##.##', '#.#.#', '##.##', '#.#.#', '.#.#.', '..#..'] : ['#####', '#####', '#####', '#####', '.###.', '..#..'];
     const cells = [];
     rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
     return (
-        <svg aria-hidden="true" viewBox="0 0 5 6" className="absolute inset-0 m-auto h-[46%] w-auto" shapeRendering="crispEdges">
+        <svg aria-hidden="true" viewBox="0 0 5 6" className={className} shapeRendering="crispEdges">
             {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
         </svg>
     );
@@ -119,7 +122,7 @@ function Bar({ phaseKey, remainingMs, totalMs, accent = false, full = false }) {
         el.style.width = '0%';
     }, [phaseKey]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
-        <div className="h-[3px] w-full bg-surfaceLight">
+        <div className="h-[2px] w-full bg-surfaceLight">
             <div ref={ref} className={`h-full ${accent ? 'bg-accent' : 'bg-textSecondary'}`} />
         </div>
     );
@@ -188,6 +191,20 @@ export default function Duel({ onExit }) {
         publish(m);
     }, [me, shields, publish]);
 
+    // the sounds, from what changed in the view - the same on the host and a joiner
+    const prevView = useRef(null);
+    useEffect(() => {
+        const was = prevView.current; prevView.current = view;
+        if (!view || !was) { if (view && !was) play('begin'); return; }
+        if (view.round !== was.round) play('deal');
+        if (view.phase === 'reveal' && was.phase !== 'reveal' && view.lastShot) play(view.lastShot.t === 'kill' ? 'kill' : view.lastShot.t === 'hit' ? 'hit' : 'miss');
+        if (view.phase === 'shot' && was.phase === 'answer') play(view.shooter === me.id ? 'right' : 'whisper');
+        const v = view.lastVerdict, w = was.lastVerdict;
+        if (v && v.id === me.id && !v.ok && (!w || w !== v) && view.players[me.id]?.wrong !== was.players[me.id]?.wrong) play('wrong');
+        const foeId = view.order.find((id) => id !== me.id);
+        if (view.phase === 'answer' && view.players[foeId]?.activity?.startsWith('typing:') && !was.players[foeId]?.activity?.startsWith('typing:')) play('whisper');
+    }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // the clock: 4 times a second, the host throws away cards and shots nobody took
     useEffect(() => {
         if (stage !== 'match') return undefined;
@@ -207,7 +224,8 @@ export default function Duel({ onExit }) {
         if (m.phase === 'answer') {
             apply((mm) => setActivity(mm, BOT.id, 'thinking'));
             if (Math.random() > BOT_ANSWERS) return undefined;
-            const delay = BOT_DELAY[0] + Math.random() * (BOT_DELAY[1] - BOT_DELAY[0]);
+            const range = m.round <= SLOW_ROUNDS ? BOT_DELAY_SLOW : BOT_DELAY;
+            const delay = range[0] + Math.random() * (range[1] - range[0]);
             // it types its word out, letter by letter, in the last part of its delay - you can read it
             const timers = [];
             const word = m.card.target; const start = delay * 0.55; const step = Math.max(120, (delay - start) / (word.length + 1));
@@ -274,6 +292,7 @@ export default function Duel({ onExit }) {
         setStage('lobby');
     };
     const typed = (value) => {
+        if (value.length > entry.length) play('key');
         setEntry(value);
         const text = value.trim().toLowerCase().slice(0, 24);
         if (isHost) apply((m) => setActivity(m, me.id, text ? `typing:${text}` : ''));
@@ -305,20 +324,39 @@ export default function Duel({ onExit }) {
     useEffect(() => { if (view?.phase === 'answer') inputRef.current?.focus(); }, [view?.phase, view?.round]);
 
     // ── screens ─────────────────────────────────────────────────────────
-    const title = (t) => <h2 className="font-heading text-2xl font-bold tracking-tight">{t}</h2>;
-    const head = (t, right = null) => (
-        <div className="flex items-center gap-1"><Back onClick={onExit} className="-ml-3" />{title(t)}{right && <div className="ml-auto">{right}</div>}</div>
+    const title = (t, className = '') => <h2 className={`font-heading text-2xl font-bold tracking-tight ${className}`}>{t}</h2>;
+    // the top band, the same on every duel screen: the way home, the label, the note, the room code
+    const band = (
+        <TopBand>
+            <Back onClick={onExit} className="-ml-[21px]" />
+            <span className="font-heading text-2xl font-bold tracking-tight">Duel</span>
+            <Hint label="The duel" className="ml-2">
+                <p className="font-heading text-base leading-relaxed text-textPrimary">Two players, one card at a time. The first right word takes a shot at the other player's hidden shields. Three shields each, no points: the last one standing wins.</p>
+            </Hint>
+            {kind !== 'bot' && code && <span className="ml-auto font-data text-[12px] uppercase tracking-[0.3em] text-accent">{code}</span>}
+        </TopBand>
+    );
+    // the footer during a match: your shields, red while they stand, grey once broken
+    const footShields = (pl) => (
+        <FootBand>
+            <div className="mx-auto flex items-center gap-3" aria-label={`Your shields: ${shieldsLeft(pl)} of ${SHIELDS}`}>
+                {Array.from({ length: SHIELDS }, (_, i) => {
+                    const up = i < shieldsLeft(pl);
+                    return <ShieldGlyph key={i} broken={!up} className={`h-4 w-auto ${up ? 'text-accent' : 'text-textSecondary/40'}`} />;
+                })}
+            </div>
+        </FootBand>
     );
 
     if (stage === 'menu') {
         return (
-            <div className="pt-6">
-                {head('Duel')}
-                <p className="mt-2 font-heading text-base text-textSecondary">
+            <div className="pt-1">
+                {band}
+                <p className="font-heading text-base text-textSecondary">
                     Same card, both of you. The first right word takes a shot at the other grid. Find their three shields, and the next shot ends it.
                 </p>
                 <div className="mt-8 flex flex-col gap-3">
-                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="monolithic-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Against the computer</button>
+                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="monolithic-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
                     <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
                     <div className="flex gap-2">
                         <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={5} disabled={!hasCloud} aria-label="Room code" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-4 font-data text-[14px] uppercase tracking-[0.3em] outline-none focus:border-accent/60 placeholder:text-textSecondary/40 disabled:opacity-40" />
@@ -335,18 +373,13 @@ export default function Duel({ onExit }) {
         const placed = {}; for (const c of shields) placed[c] = 'shield'; // (not `marks`: that is the setting)
         const toggle = (c) => setShields((s) => (s.includes(c) ? s.filter((x) => x !== c) : s.length < SHIELDS ? [...s, c] : s));
         return (
-            <div className="pt-6">
+            <div className="pt-1">
+                {band}
                 {stage === 'place' ? (
-                    <ScreenHead
-                        onBack={onExit}
-                        title="Place your shields"
-                        hintLabel="The duel"
-                        hint="Pick three cells on your grid. The other player never sees where they are. Then the cards: the same one for both of you, and the first right word takes a shot at the other grid. Hit a shield and it breaks and stays broken; hit nothing and nothing shows on their side. Once your three shields are gone, the next word against you ends the match. There are no points here."
-                        right={kind !== 'bot' && code ? <span className="font-data text-[12px] uppercase tracking-[0.3em] text-accent">{code}</span> : null}
-                    />
+                    title('Place your shields', 'text-center')
                 ) : (
                     <>
-                        {head('Waiting', kind !== 'bot' && code && <span className="font-data text-[12px] uppercase tracking-[0.3em] text-accent">{code}</span>)}
+                        {title('Waiting')}
                         <p className="mt-2 font-heading text-base text-textSecondary">
                             {kind === 'host' ? `Share the code. ${peers.length > 1 ? 'They are in; waiting for their shields.' : 'Waiting for the other player.'}` : 'Shields sent. Waiting for the host to begin.'}
                         </p>
@@ -381,12 +414,13 @@ export default function Duel({ onExit }) {
     const foeId = view.order.find((id) => id !== me.id);
     const foe = view.players[foeId];
     const hostNow = isHost ? now : now + clockOffset.current;
-    const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? REVEAL_MS : SHOT_MS;
+    const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? revealMs(view.round) : SHOT_MS;
 
     if (stage === 'over') {
         const won = view.winner === me.id;
         return (
-            <div className="pt-6 text-center duel-enter">
+            <div className="pt-1 text-center duel-enter">
+                {band}
                 <div className={`glitch-in mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
                 <p className="mt-3 font-heading text-base text-textSecondary">{won ? 'Their shields fell and your shot got through.' : 'Your shields fell and their shot got through.'}</p>
                 <div className="mx-auto mt-8 grid max-w-[460px] grid-cols-2 gap-4">
@@ -428,10 +462,9 @@ export default function Duel({ onExit }) {
         const struck = result && (result.t === 'hit' || result.t === 'kill');
         return (
             <div key={`${view.round}:${view.phase}`} className={`pt-2 duel-enter ${struck ? 'duel-hit' : ''}`}>
-                <div className="flex items-center justify-between">
-                    <Back onClick={onExit} className="-ml-3" />
-                    <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shooterIsMe ? `${foe.name}'s grid` : 'Your grid'}</span>
-                </div>
+                {band}
+                {footShields(mine)}
+                <div className="text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shooterIsMe ? `${foe.name}'s grid` : 'Your grid'}</div>
                 <div className="mt-2"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent={!result} full={!!result} /></div>
                 <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${struck ? 'text-accent' : ''}`}>{headline}</div>
                 <p className="mt-2 text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
@@ -455,41 +488,38 @@ export default function Duel({ onExit }) {
     const typingLive = foe.activity?.startsWith('typing:');
     return (
         <div key={`${view.round}:card`} className="pt-2 duel-enter">
+            {band}
+            {footShields(mine)}
             {/* ── top: the opponent, and what they are doing ───────────────── */}
-            <div className="flex items-center justify-between">
-                <Back onClick={onExit} className="-ml-3" />
-                <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} {shieldsLeft(foe) === 1 ? 'shield' : 'shields'}</span>
-            </div>
+            <div className="text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} {shieldsLeft(foe) === 1 ? 'shield' : 'shields'}</div>
             <div className={`mt-1 text-center font-data text-[11px] uppercase tracking-[0.2em] ${theyShoot ? 'text-accent' : 'text-textSecondary'}`}>{doing(foe, view, theyShoot)}{typingLive && <span className="duel-caret">▮</span>}</div>
             <div className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                 {lastShot && lastShot.round === view.round - 1 && lastShot.t === 'hit' ? `${lastShot.id === me.id ? 'You' : foe.name} broke a shield` : ''}
             </div>
 
             {/* ── middle: the card, centred, and your answer ───────────────── */}
-            <div className="mt-4"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} /></div>
-            <div className="mt-5 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
+            <div className="mt-6 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
             <div className="mt-3 flex gap-2">
                 <Rule label={card.rule.label} value={card.letter} accent />
                 {card.constraints.map((c) => <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} />)}
             </div>
-            <input
-                ref={inputRef}
-                value={entry}
-                onChange={(e) => typed(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-                disabled={view.phase !== 'answer'}
-                placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
-                autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Your answer"
-                className={`mt-5 w-full border-b-2 bg-transparent py-3 text-center font-heading text-2xl outline-none transition-colors placeholder:text-textSecondary/40 disabled:placeholder:text-accent ${verdict && !verdict.ok ? 'border-accent' : 'border-surfaceLight focus:border-accent/60'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
-            />
-            <p className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                {verdict && !verdict.ok ? verdict.message : view.phase === 'answer' ? 'First right word takes the shot' : ''}
-            </p>
-
-            {/* ── foot: your shields, counted; the grids wait for the attack ──── */}
-            <div className="mt-8 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                Your shields · {shieldsLeft(mine)}
+            {/* the line you write on is the clock: the round's time, red, draining to grey */}
+            <div className={`mt-5 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <input
+                    ref={inputRef}
+                    value={entry}
+                    onChange={(e) => typed(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    disabled={view.phase !== 'answer'}
+                    placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
+                    autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Your answer"
+                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 disabled:placeholder:text-accent"
+                />
+                <Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent />
             </div>
+            <p className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                {verdict && !verdict.ok ? verdict.message : ''}
+            </p>
         </div>
     );
 }

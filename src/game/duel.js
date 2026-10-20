@@ -32,6 +32,10 @@ export const SHIELDS = 3;
 export const CARD_MS = 20000;   // nobody answers within this and the card is thrown away
 export const SHOT_MS = 25000;   // the shooter has this long to aim - time to think
 export const REVEAL_MS = 1800;  // the shot's result stays on screen this long before the next card
+// The first two rounds go slower: the player is still learning the shape of
+// a round, so a shot's result stays up longer before the next card.
+export const SLOW_ROUNDS = 2;
+export const revealMs = (round) => (round <= SLOW_ROUNDS ? 4200 : REVEAL_MS);
 
 export function newMatch({ seed = Math.floor(Math.random() * 1e9), players }) {
     // players: [{ id, name, shields: [cell, cell, cell] }, { ... }]
@@ -84,7 +88,7 @@ export function answer(m, id, word, now) {
     const foe = m.players[other(m, id)];
     if (foe.shields.filter((c) => !foe.broken.includes(c)).length === 0) {
         const entry = { round: m.round, t: 'kill', id, direct: true };
-        return { ...base, phase: 'reveal', shooter: null, deadline: now + REVEAL_MS * 1.5, lastShot: entry, pendingWinner: id, players: { ...players, [foe.id]: { ...foe, alive: false } }, log: [...base.log, entry] };
+        return { ...base, phase: 'reveal', shooter: null, deadline: now + revealMs(m.round) * 1.5, lastShot: entry, pendingWinner: id, players: { ...players, [foe.id]: { ...foe, alive: false } }, log: [...base.log, entry] };
     }
     return { ...base, phase: 'shot', shooter: id, deadline: now + SHOT_MS };
 }
@@ -108,7 +112,7 @@ export function shoot(m, id, cell, now) {
     }
     const next = { ...m, players: { ...m.players, [foe.id]: foeNext }, log: [...m.log, entry], lastShot: entry };
     if (!foeNext.alive) return { ...next, phase: 'over', winner: id, shooter: null };
-    return { ...next, phase: 'reveal', deadline: now + REVEAL_MS };
+    return { ...next, phase: 'reveal', deadline: now + revealMs(m.round) };
 }
 
 // The clock: throws away a card nobody answered, and a shot nobody took.

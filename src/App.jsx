@@ -8,6 +8,10 @@ import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
+import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
+import { startMusic, stopMusic, duckMusic } from './lib/music';
+import { FrameContext } from './components/Frame';
+import GateEye from './components/GateEye';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -26,32 +30,67 @@ export default function App() {
     // early returns: a hook after them renders on the home screen only, and the
     // moment the screen changes React sees fewer hooks and throws.
     const playRef = useRef(null);
+    // the page frame's bands, handed to the screens (see components/Frame.jsx)
+    const [bands, setBands] = useState({ top: null, foot: null });
+    // the gate: one tap (or key) to enter, which is the gesture the browser
+    // needs before it lets the room's sound begin; the title then reveals
+    const [entered, setEntered] = useState(false);
+    const topRef = (n) => { if (n) setBands((b) => (b.top === n ? b : { ...b, top: n })); };
+    const footRef = (n) => { if (n) setBands((b) => (b.foot === n ? b : { ...b, foot: n })); };
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
+    const [sound, setSound] = useState(soundOn);
     useEffect(() => {
         const onPop = () => setScreen('home');
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
+        // browsers keep audio locked until a gesture: the first tap or key opens
+        // it, and the room's music starts with it (after its own fade-in)
+        const onGesture = () => { unlock(); startMusic(); };
+        // fetch and decode the track now, and start it if the browser lets us before a gesture
+        startMusic();
+        const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
+        document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
-        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); };
+        window.addEventListener('pointerdown', onGesture, { passive: true }); window.addEventListener('keydown', onGesture);
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); document.removeEventListener('visibilitychange', onVis); };
     }, []);
+    // the music sits under a run or a duel, and comes back up on the home screen
+    useEffect(() => { duckMusic(screen === 'play' || screen === 'fools' || screen === 'duel'); }, [screen]);
     const home = () => setScreen('home');
 
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
-    if (screen === 'play') return <div className="we-shell"><div className="we-body"><WordsEdge onExit={home} onRun={onRun} /></div></div>;
+    // Every page sits in the same frame: a top band, the body starting right
+    // under it, a footer - so headlines land in the same spot.
+    const page = (body) => (
+        <FrameContext.Provider value={bands}>
+            <div className="we-shell we-shell--page">
+                <div className="we-top" ref={topRef} />
+                <div className="we-body">{body}</div>
+                <div className="we-foot" ref={footRef} />
+            </div>
+        </FrameContext.Provider>
+    );
+    if (screen === 'play') return page(<WordsEdge onExit={home} onRun={onRun} />);
     // Fool's mode: no onRun - its scores never go to the board
-    if (screen === 'fools') return <div className="we-shell"><div className="we-body"><WordsEdge mode="fools" onExit={home} /></div></div>;
-    if (screen === 'duel') return <div className="we-shell"><div className="we-body"><Duel onExit={home} /></div></div>;
-    if (screen === 'collection') return <div className="we-shell"><div className="we-body"><Collection onBack={home} /></div></div>;
-    if (screen === 'about') return <div className="we-shell"><div className="we-body"><About onBack={home} /></div></div>;
-    if (screen === 'board') return <div className="we-shell"><div className="we-body"><Leaderboard user={user} onBack={home} onSignIn={() => go('account')} /></div></div>;
-    if (screen === 'account') return <div className="we-shell"><div className="we-body"><Account user={user} onBack={home} /></div></div>;
+    if (screen === 'fools') return page(<WordsEdge mode="fools" onExit={home} />);
+    if (screen === 'duel') return page(<Duel onExit={home} />);
+    if (screen === 'collection') return page(<Collection onBack={home} />);
+    if (screen === 'about') return page(<About onBack={home} />);
+    if (screen === 'board') return page(<Leaderboard user={user} onBack={home} onSignIn={() => go('account')} />);
+    if (screen === 'account') return page(<Account user={user} onBack={home} />);
 
     const h = history(); const owned = collection(); const have = Object.keys(owned).length;
     const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
-        <div className="we-shell">
+        !entered ? (
+        <Gate onEnter={() => { unlock(); startMusic(); setEntered(true); }} />
+        ) : (
+        <div className="we-shell we-shell--title">
+            {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}
+            <div className="we-top" aria-hidden="true" />
+            <div className="we-foot" aria-hidden="true" />
             <div className="we-body">
             {/* The page glitches in, piece by piece - the mark, the line, the
                 buttons, the small type - the same entrance the cards use. The ball
@@ -76,9 +115,9 @@ export default function App() {
             </div>
 
             <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.28s' }}>
-                <Btn primary ref={playRef} onClick={() => go('play')}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
+                <Btn primary ref={playRef} onClick={() => { play('toll'); go('play'); }}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
                 {played && (
-                    <Btn onClick={() => go('collection')}>
+                    <Btn onClick={() => { play('woosh'); go('collection'); }}>
                         <span className="inline-flex items-center justify-center gap-3">
                             <CardIcon />
                             Your arcana
@@ -88,14 +127,14 @@ export default function App() {
                 )}
                 {/* The duel: two players, one card, shields on a grid. Points don't matter. */}
                 {played && (
-                    <Btn onClick={() => go('duel')}>
+                    <Btn onClick={() => { play('toll'); go('duel'); }}>
                         <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
                     </Btn>
                 )}
                 {/* Fool's mode: pick the word from four. Shown once you have played;
                     The Fool's Cap unlocks it, and the locked button says so. */}
                 {played && (
-                    <Btn onClick={() => go('fools')} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
+                    <Btn onClick={() => { play('jingle'); go('fools'); }} disabled={!foolOwned} aria-label={foolOwned ? "Fool's mode" : "Fool's mode, locked: The Fool's Cap unlocks it"}>
                         <span className="inline-flex items-center justify-center gap-3">
                             <CapIcon />
                             Fool's mode
@@ -116,6 +155,9 @@ export default function App() {
                     </button>
                 )}
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
+                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) startMusic(); else stopMusic(); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
+                    Sound {sound ? 'on' : 'off'}
+                </button>
             </div>
             </div>
 
@@ -139,6 +181,47 @@ export default function App() {
                     </div>
                 </div>
             )}
+        </div>
+        )
+    );
+}
+
+/*
+ * The gate. The room speaks before it lets you in; the answer, Enter (the
+ * button or the key), is the gesture browsers need before any sound, so the
+ * music begins with it and the title reveals after.
+ */
+const GATE_LINES = ['The eye is open,', 'the hour is late.', 'Speak the word', 'and pass the gate.'];
+function Gate({ onEnter }) {
+    const full = GATE_LINES.join('\n');
+    const [n, setN] = useState(0); // letters typed so far
+    useEffect(() => {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(full.length); return undefined; }
+        let id = 0;
+        const start = setTimeout(() => {
+            id = setInterval(() => setN((k) => { if (k + 1 >= full.length) clearInterval(id); return Math.min(full.length, k + 1); }), 46);
+        }, 700);
+        return () => { clearTimeout(start); clearInterval(id); };
+    }, [full]);
+    useEffect(() => {
+        const onKey = (e) => { if (e.key === 'Enter') onEnter(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onEnter]);
+    const done = n >= full.length;
+    return (
+        <div className="we-gate" role="dialog" aria-labelledby="gate-q">
+            <div className="w-full max-w-[520px] px-5 text-center">
+                <div className="glitch-in flex justify-center"><GateEye /></div>
+                {/* the lines are typed; the finished text sits invisible underneath so nothing moves as they come */}
+                <h1 id="gate-q" aria-label={full} className="relative mt-8 whitespace-pre-line font-data text-[19px] leading-relaxed tracking-[0.02em] text-textPrimary sm:text-[23px]">
+                    <span aria-hidden="true" className="invisible block">{full}</span>
+                    <span aria-hidden="true" className="absolute inset-0 block">{full.slice(0, n)}{!done && <span className="duel-caret text-accent">▮</span>}</span>
+                </h1>
+                <div className={`mt-10 flex justify-center transition-opacity duration-700 ${done ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+                    <button type="button" onClick={onEnter} className="monolithic-btn is-primary px-12 py-4 font-data text-[14px] uppercase tracking-[0.12em]">Enter</button>
+                </div>
+            </div>
         </div>
     );
 }
@@ -224,7 +307,7 @@ function Collection({ onBack }) {
     const have = Object.keys(owned).length;
     const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
     return (
-        <div className="pt-6">
+        <div className="pt-1">
             <ScreenHead
                 onBack={onBack}
                 title="Your arcana"
@@ -245,7 +328,7 @@ function Collection({ onBack }) {
 
 function About({ onBack }) {
     return (
-        <div className="pt-6 font-heading text-base leading-relaxed text-textPrimary">
+        <div className="pt-1 font-heading text-base leading-relaxed text-textPrimary">
             <ScreenHead onBack={onBack} title="About" />
             <p className="mt-4">Words Edge is a word game. Each card gives you a category and a letter rule, and the card's value bleeds away while you think. Type a word that fits, bank the value, move on. Skip and it costs you. Run out and the run ends, and you unlock cards of the arcana for how it went.</p>
             <p className="mt-4">It is free, with no ads and no account. Your collection lives on this device.</p>
