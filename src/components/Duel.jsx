@@ -356,7 +356,7 @@ export default function Duel({ onExit }) {
                     Same card, both of you. The first right word takes a shot at the other grid. Find their three shields, and the next shot ends it.
                 </p>
                 <div className="mt-8 flex flex-col gap-3">
-                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="monolithic-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Against the computer</button>
+                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="monolithic-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
                     <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
                     <div className="flex gap-2">
                         <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={5} disabled={!hasCloud} aria-label="Room code" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-4 font-data text-[14px] uppercase tracking-[0.3em] outline-none focus:border-accent/60 placeholder:text-textSecondary/40 disabled:opacity-40" />
