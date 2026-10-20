@@ -4,6 +4,7 @@ import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
+import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -87,6 +88,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
+        play('deal');
         if (fools) { setOptions(optionsFor(next, rng.current)); setStruck([]); }
         setValue(START_SCORE * next.multiplier);
         setEntry('');
@@ -159,6 +161,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }, [phase, card, autoFocus]);
 
     const reject = (text, canOverride) => {
+        play('wrong');
         setMessage(text);
         setOverridable(canOverride);
         setShake(true);
@@ -166,6 +169,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     };
 
     const advance = (gained, solved = false) => {
+        if (solved) play('right');
         const next = score + gained;
         setScore(next);
         const count = cleared + 1;
@@ -410,7 +414,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             <input
                 ref={inputRef}
                 value={entry}
-                onChange={(e) => setEntry(e.target.value)}
+                onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
                 placeholder="Type a word"
                 autoComplete="off"

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Back, ScreenHead } from './Nav';
+import { play } from '../lib/sfx';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
@@ -188,6 +189,20 @@ export default function Duel({ onExit }) {
         publish(m);
     }, [me, shields, publish]);
 
+    // the sounds, from what changed in the view - the same on the host and a joiner
+    const prevView = useRef(null);
+    useEffect(() => {
+        const was = prevView.current; prevView.current = view;
+        if (!view || !was) { if (view && !was) play('begin'); return; }
+        if (view.round !== was.round) play('deal');
+        if (view.phase === 'reveal' && was.phase !== 'reveal' && view.lastShot) play(view.lastShot.t === 'kill' ? 'kill' : view.lastShot.t === 'hit' ? 'hit' : 'miss');
+        if (view.phase === 'shot' && was.phase === 'answer') play(view.shooter === me.id ? 'right' : 'whisper');
+        const v = view.lastVerdict, w = was.lastVerdict;
+        if (v && v.id === me.id && !v.ok && (!w || w !== v) && view.players[me.id]?.wrong !== was.players[me.id]?.wrong) play('wrong');
+        const foeId = view.order.find((id) => id !== me.id);
+        if (view.phase === 'answer' && view.players[foeId]?.activity?.startsWith('typing:') && !was.players[foeId]?.activity?.startsWith('typing:')) play('whisper');
+    }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // the clock: 4 times a second, the host throws away cards and shots nobody took
     useEffect(() => {
         if (stage !== 'match') return undefined;
@@ -274,6 +289,7 @@ export default function Duel({ onExit }) {
         setStage('lobby');
     };
     const typed = (value) => {
+        if (value.length > entry.length) play('key');
         setEntry(value);
         const text = value.trim().toLowerCase().slice(0, 24);
         if (isHost) apply((m) => setActivity(m, me.id, text ? `typing:${text}` : ''));

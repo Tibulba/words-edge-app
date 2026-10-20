@@ -8,6 +8,7 @@ import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
+import { unlock, soundOn, setSoundOn } from './lib/sfx';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -29,11 +30,15 @@ export default function App() {
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
+    const [sound, setSound] = useState(soundOn);
     useEffect(() => {
         const onPop = () => setScreen('home');
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
+        // browsers keep audio locked until a gesture: the first tap or key opens it
+        const onGesture = () => unlock();
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
-        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); };
+        window.addEventListener('pointerdown', onGesture, { passive: true }); window.addEventListener('keydown', onGesture);
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); };
     }, []);
     const home = () => setScreen('home');
 
@@ -116,6 +121,9 @@ export default function App() {
                     </button>
                 )}
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
+                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
+                    Sound {sound ? 'on' : 'off'}
+                </button>
             </div>
             </div>
 
