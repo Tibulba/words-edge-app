@@ -5,6 +5,7 @@ import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arca
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
+import Underline from './Underline';
 import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -392,7 +393,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
             {/* Entry: the four options in Fool's mode, the input otherwise */}
             {fools ? (
-                <div className={`mt-6 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <>
+                <Underline className="mt-6" fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
+                <div className={`mt-3 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                     {options.map((o) => {
                         const out = struck.includes(o.word);
                         return (
@@ -408,21 +411,24 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                         );
                     })}
                 </div>
+                </>
             ) : (
-            <input
-                ref={inputRef}
-                value={entry}
-                onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-                placeholder="Type a word"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck="false"
-                aria-label="Your answer"
-                className={`mt-6 w-full border-b-2 bg-transparent py-3 text-center font-heading text-2xl outline-none transition-colors placeholder:text-textSecondary/40 ${
-                    message && !overridable ? 'border-accent' : 'border-surfaceLight focus:border-accent/60'
-                } ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
-            />
+            /* the line you write on is the clock: the card's value, red, draining to grey */
+            <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <input
+                    ref={inputRef}
+                    value={entry}
+                    onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    placeholder="Type a word"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck="false"
+                    aria-label="Your answer"
+                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40"
+                />
+                <Underline fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
+            </div>
             )}
 
             {hint && (

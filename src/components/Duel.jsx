@@ -122,7 +122,7 @@ function Bar({ phaseKey, remainingMs, totalMs, accent = false, full = false }) {
         el.style.width = '0%';
     }, [phaseKey]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
-        <div className="h-[3px] w-full bg-surfaceLight">
+        <div className="h-[2px] w-full bg-surfaceLight">
             <div ref={ref} className={`h-full ${accent ? 'bg-accent' : 'bg-textSecondary'}`} />
         </div>
     );
@@ -498,22 +498,25 @@ export default function Duel({ onExit }) {
             </div>
 
             {/* ── middle: the card, centred, and your answer ───────────────── */}
-            <div className="mt-4"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} /></div>
-            <div className="mt-5 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
+            <div className="mt-6 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
             <div className="mt-3 flex gap-2">
                 <Rule label={card.rule.label} value={card.letter} accent />
                 {card.constraints.map((c) => <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} />)}
             </div>
-            <input
-                ref={inputRef}
-                value={entry}
-                onChange={(e) => typed(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-                disabled={view.phase !== 'answer'}
-                placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
-                autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Your answer"
-                className={`mt-5 w-full border-b-2 bg-transparent py-3 text-center font-heading text-2xl outline-none transition-colors placeholder:text-textSecondary/40 disabled:placeholder:text-accent ${verdict && !verdict.ok ? 'border-accent' : 'border-surfaceLight focus:border-accent/60'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}
-            />
+            {/* the line you write on is the clock: the round's time, red, draining to grey */}
+            <div className={`mt-5 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                <input
+                    ref={inputRef}
+                    value={entry}
+                    onChange={(e) => typed(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && submit()}
+                    disabled={view.phase !== 'answer'}
+                    placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
+                    autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Your answer"
+                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 disabled:placeholder:text-accent"
+                />
+                <Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent />
+            </div>
             <p className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                 {verdict && !verdict.ok ? verdict.message : ''}
             </p>
