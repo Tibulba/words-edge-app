@@ -2,79 +2,79 @@ import { drawCard, checkWord, makeRng } from './engine';
 
 /*
  * The duel: two players, one card at a time, and a 4 x 4 grid each with three
- * shields hidden on it. Points don't matter here. Each round both players get
- * the same card and the same window; a correct word inside the window earns a
- * shot (two for a long word - the thinker's edge over the typist). A shot is a
- * cell on the other grid: a shield there breaks, otherwise it is a miss and the
- * cell is marked. Once a player's three shields are gone, the next shot that
- * reaches them is the kill: four good guesses end it.
+ * shields hidden on it. Points don't matter here.
+ *
+ * A round is a race: both see the same card, and the FIRST correct word takes
+ * the round's one shot - a cell on the other grid. A shield there breaks,
+ * otherwise a miss is marked. Then the next card. Once a player's three
+ * shields are gone, the next shot that reaches them ends it: four good
+ * guesses win. The slower player's edge is the grid, not the clock - where
+ * they hid their shields, and where they guess yours are. Nobody answers
+ * within CARD_MS and the card is thrown away, no shot.
+ *
+ * The cards are the solo game's: the same deck, the same ramp (by cards
+ * cleared in this match, by either player), the same checks and typo budget.
  *
  * This is the host's engine - a pure state machine driven by events with a
- * clock passed in - so the same code runs a match against the computer, and a
- * match over the network where the host is the referee and the other player
- * sends inputs.
+ * clock passed in - so the same code runs a match against the computer, and
+ * a match over the network where the host is the referee and the other
+ * player sends inputs.
  */
 export const GRID = 4;
 export const CELLS = GRID * GRID;
 export const SHIELDS = 3;
-export const WINDOW_MS = 12000;
-export const SHOT_MS = 10000;   // how long the shots phase waits for a player to aim
-export const LONG_WORD = 7;     // letters: a word this long earns two shots
+export const CARD_MS = 20000;   // nobody answers within this and the card is thrown away
+export const SHOT_MS = 10000;   // the shooter has this long to aim
 
 export function newMatch({ seed = Math.floor(Math.random() * 1e9), players }) {
     // players: [{ id, name, shields: [cell, cell, cell] }, { ... }]
     const p = {};
     for (const pl of players) {
-        p[pl.id] = { id: pl.id, name: pl.name, shields: [...pl.shields], broken: [], missed: [], shots: 0, answered: null, alive: true };
+        p[pl.id] = { id: pl.id, name: pl.name, shields: [...pl.shields], broken: [], missed: [], alive: true, activity: '', wrong: 0 };
     }
-    return { seed, rng: makeRng(seed), round: 0, phase: 'lobby', card: null, deadline: 0, players: p, order: players.map((x) => x.id), winner: null, log: [], recent: [] };
+    return { seed, rng: makeRng(seed), round: 0, cleared: 0, phase: 'lobby', card: null, deadline: 0, shooter: null, players: p, order: players.map((x) => x.id), winner: null, log: [], recent: [], lastVerdict: null };
 }
 
 const other = (m, id) => m.order.find((x) => x !== id);
-const everyone = (m) => m.order.map((id) => m.players[id]);
 
 export function startRound(m, now) {
     const round = m.round + 1;
-    // the deck ramps gently, and never to a third rule: a duel wants a card both
-    // players can read at a glance, with the grid as the hard part
-    const card = drawCard(m.rng, Math.min(round + 1, 9), m.recent);
+    const card = drawCard(m.rng, m.cleared, m.recent);
     const recent = [...m.recent.slice(-5), card];
     const players = {};
-    for (const pl of everyone(m)) players[pl.id] = { ...pl, answered: null, shots: 0, aimed: false };
-    return { ...m, round, phase: 'answer', card, deadline: now + WINDOW_MS, players, recent, log: [...m.log, { round, t: 'card', label: card.prompt.label }] };
+    for (const id of m.order) players[id] = { ...m.players[id], activity: '', wrong: 0 };
+    return { ...m, round, phase: 'answer', card, deadline: now + CARD_MS, shooter: null, players, recent, lastVerdict: null, log: [...m.log, { round, t: 'card', label: card.prompt.label }] };
+}
+
+// What a player is doing, for the other to see: 'typing' (with how many letters), 'thinking', ''.
+export function setActivity(m, id, activity) {
+    if (!m.players[id] || m.players[id].activity === activity) return m;
+    return { ...m, players: { ...m.players, [id]: { ...m.players[id], activity } } };
 }
 
 export function answer(m, id, word, now) {
     if (m.phase !== 'answer' || !m.card || m.winner) return m;
     const pl = m.players[id];
-    if (!pl || pl.answered || now > m.deadline) return m;
+    if (!pl || now > m.deadline) return m;
     const verdict = checkWord(m.card, word);
-    if (!verdict?.ok) return { ...m, lastVerdict: { id, ok: false, message: verdict?.message || '' } };
+    if (!verdict?.ok) {
+        return { ...m, lastVerdict: { id, ok: false, message: verdict?.message || '', round: m.round }, players: { ...m.players, [id]: { ...pl, wrong: pl.wrong + 1 } } };
+    }
     const clean = word.trim().toLowerCase();
-    const shots = clean.replace(/[^a-z]/g, '').length >= LONG_WORD ? 2 : 1;
-    const players = { ...m.players, [id]: { ...pl, answered: { word: clean, at: now }, shots } };
-    let next = { ...m, players, lastVerdict: { id, ok: true, message: '' }, log: [...m.log, { round: m.round, t: 'answer', id, word: clean, shots }] };
-    if (everyone(next).every((p) => p.answered)) next = toShots(next, now);
-    return next;
-}
-
-// The answer window closed, or both have answered: whoever earned shots aims.
-function toShots(m, now) {
-    const armed = everyone(m).filter((p) => p.shots > 0 && p.alive);
-    if (!armed.length) return startRound(m, now);
-    return { ...m, phase: 'shots', deadline: now + SHOT_MS };
+    const players = { ...m.players, [id]: { ...pl, activity: 'answered' } };
+    return {
+        ...m, players, cleared: m.cleared + 1, phase: 'shot', shooter: id, deadline: now + SHOT_MS,
+        lastVerdict: { id, ok: true, message: '', round: m.round, word: clean },
+        log: [...m.log, { round: m.round, t: 'answer', id, word: clean }],
+    };
 }
 
 export function shoot(m, id, cell, now) {
-    if (m.phase !== 'shots' || m.winner) return m;
-    const me = m.players[id];
-    if (!me || me.shots <= 0 || !me.alive) return m;
+    if (m.phase !== 'shot' || m.shooter !== id || m.winner) return m;
     const foe = m.players[other(m, id)];
-    let foeNext = foe;
-    let entry;
     const shieldsLeft = foe.shields.filter((c) => !foe.broken.includes(c));
+    let foeNext; let entry;
     if (shieldsLeft.length === 0) {
-        // no shields: the shot reaches them
         foeNext = { ...foe, alive: false };
         entry = { round: m.round, t: 'kill', id };
     } else if (foe.shields.includes(cell) && !foe.broken.includes(cell)) {
@@ -85,20 +85,17 @@ export function shoot(m, id, cell, now) {
         foeNext = { ...foe, missed: [...foe.missed, cell] };
         entry = { round: m.round, t: 'miss', id, cell };
     }
-    const meNext = { ...me, shots: me.shots - 1, aimed: true };
-    const players = { ...m.players, [id]: meNext, [foe.id]: foeNext };
-    let next = { ...m, players, log: [...m.log, entry] };
-    if (!foeNext.alive) return { ...next, phase: 'over', winner: id };
-    if (everyone(next).every((p) => p.shots <= 0)) next = startRound(next, now);
-    return next;
+    const next = { ...m, players: { ...m.players, [foe.id]: foeNext }, log: [...m.log, entry], lastShot: entry };
+    if (!foeNext.alive) return { ...next, phase: 'over', winner: id, shooter: null };
+    return startRound(next, now);
 }
 
-// The clock: closes the answer window, and ends a shots phase nobody used.
+// The clock: throws away a card nobody answered, and a shot nobody took.
 export function tick(m, now) {
     if (m.winner || m.phase === 'lobby' || m.phase === 'over') return m;
     if (now < m.deadline) return m;
-    if (m.phase === 'answer') return toShots(m, now);
-    if (m.phase === 'shots') return startRound(m, now);
+    if (m.phase === 'answer') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'thrown' }] }, now);
+    if (m.phase === 'shot') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'forfeit', id: m.shooter }] }, now);
     return m;
 }
 
@@ -126,13 +123,15 @@ export function roomCode(rng = Math.random) {
     return s;
 }
 
-// What the other side sees: the match without the referee's rng, and the
-// other player's shields hidden until the match is over.
+// What a player sees: the match without the referee's rng, the other's
+// shields hidden until the match is over, and the card's answer kept back.
 export function viewFor(m, id) {
     const players = {};
-    for (const pl of everyone(m)) {
-        players[pl.id] = pl.id === id || m.phase === 'over' ? { ...pl } : { ...pl, shields: [] };
+    for (const pid of m.order) {
+        const pl = m.players[pid];
+        players[pid] = pid === id || m.phase === 'over' ? { ...pl } : { ...pl, shields: [] };
     }
     const { rng, recent, ...rest } = m;
-    return { ...rest, players };
+    const card = m.card ? { ...m.card, target: undefined } : null;
+    return { ...rest, players, card };
 }
