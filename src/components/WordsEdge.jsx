@@ -391,7 +391,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             {/* Entry: the four options in Fool's mode, the input otherwise */}
             {fools ? (
                 <div className={`mt-6 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                    {options.map((o, i) => {
+                    {options.map((o) => {
                         const out = struck.includes(o.word);
                         return (
                             <button
@@ -401,7 +401,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                                 disabled={out}
                                 className={`monolithic-btn px-3 py-4 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}
                             >
-                                <span className="mr-2 font-data text-[10px] text-textSecondary">{i + 1}</span>{o.word}
+                                {o.word}
                             </button>
                         );
                     })}
