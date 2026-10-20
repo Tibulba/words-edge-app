@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Back } from './Nav';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
-import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, newMatch, startRound, answer, shoot, tick, setActivity, botAim, randomShields, roomCode, viewFor } from '../game/duel';
+import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, REVEAL_MS, newMatch, startRound, answer, shoot, tick, setActivity, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -44,7 +44,7 @@ function ShieldGlyph({ broken = false }) {
     );
 }
 
-/* A 4 x 4 grid. `marks` maps cell -> 'shield' | 'broken' | 'miss'; `onPick` makes the untried cells buttons. */
+/* A 4 x 4 grid. `marks` maps cell -> 'shield' | 'broken'; `onPick` makes every cell but a broken shield a button. */
 function Grid({ marks, onPick = null, size = 'max-w-[220px]' }) {
     const cells = [];
     for (let c = 0; c < CELLS; c++) cells.push(c);
@@ -62,14 +62,12 @@ function Grid({ marks, onPick = null, size = 'max-w-[220px]' }) {
                         aria-label={`Cell ${Math.floor(c / GRID) + 1}-${(c % GRID) + 1}${m ? `, ${m}` : ''}`}
                         className={`relative aspect-square border font-data text-[11px] transition-colors ${
                             m === 'broken' ? 'border-accent bg-accent/20 text-accent'
-                            : m === 'miss' ? 'border-surfaceLight bg-surfaceLight/40 text-textSecondary'
                             : m === 'shield' ? 'border-accent/70 text-accent'
                             : 'border-surfaceLight text-textSecondary'
                         } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''}`}
                     >
                         {m === 'shield' && <ShieldGlyph />}
                         {m === 'broken' && <ShieldGlyph broken />}
-                        {m === 'miss' && <span className="absolute inset-0 flex items-center justify-center">·</span>}
                     </button>
                 );
             })}
@@ -77,10 +75,11 @@ function Grid({ marks, onPick = null, size = 'max-w-[220px]' }) {
     );
 }
 
+// What a grid shows: shields (your own), and broken shields - which stay on
+// the board. Misses are never shown; you remember them, or you don't.
 const marksFor = (pl, { showShields }) => {
     const marks = {};
     if (showShields) for (const c of pl.shields) marks[c] = 'shield';
-    for (const c of pl.missed) marks[c] = 'miss';
     for (const c of pl.broken) marks[c] = 'broken';
     return marks;
 };
@@ -287,7 +286,7 @@ export default function Duel({ onExit }) {
     const foeId = view.order.find((id) => id !== me.id);
     const foe = view.players[foeId];
     const hostNow = isHost ? now : now + clockOffset.current;
-    const total = view.phase === 'answer' ? CARD_MS : SHOT_MS;
+    const total = view.phase === 'answer' ? CARD_MS : view.phase === 'reveal' ? REVEAL_MS : SHOT_MS;
     const frac = Math.max(0, Math.min(1, (view.deadline - hostNow) / total));
 
     if (stage === 'over') {
@@ -314,6 +313,42 @@ export default function Duel({ onExit }) {
     const theyShoot = view.phase === 'shot' && view.shooter === foeId;
     const verdict = view.lastVerdict?.round === view.round && view.lastVerdict.id === me.id ? view.lastVerdict : null;
     const lastShot = view.lastShot;
+
+    // ── the attack: its own screen. The shooter gets the other grid, big, to
+    // aim at; the other player gets their own grid, big, and watches the shot
+    // land. The result stays a beat (phase 'reveal'), then the cards return.
+    if (view.phase === 'shot' || view.phase === 'reveal') {
+        const shooterIsMe = view.shooter === me.id || (view.phase === 'reveal' && lastShot?.id === me.id);
+        const word = view.lastVerdict?.ok ? view.lastVerdict.word : '';
+        const result = view.phase === 'reveal' && lastShot ? lastShot : null;
+        const target = shooterIsMe ? foe : mine;
+        const headline = result
+            ? result.t === 'hit' ? (shooterIsMe ? 'Shield broken' : 'Your shield broke')
+            : result.t === 'miss' ? (shooterIsMe ? 'Nothing there' : 'They missed') : ''
+            : shooterIsMe ? 'Your shot' : `${foe.name} is aiming`;
+        const sub = result
+            ? result.t === 'hit' ? `${shieldsLeft(target)} ${shieldsLeft(target) === 1 ? 'shield' : 'shields'} left · it stays on the board`
+            : shooterIsMe ? (result.again ? 'You had tried that cell before' : 'No mark is left. Remember it.') : 'No mark is left on your grid'
+            : shooterIsMe ? `${word ? `${word} · ` : ''}pick a cell on their grid` : `${word ? `${word} · ` : ''}they were first`;
+        return (
+            <div className="pt-2">
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1"><Back onClick={onExit} className="-ml-3" /><span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Round {view.round}</span></div>
+                    <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shooterIsMe ? `${foe.name}'s grid` : 'Your grid'}</span>
+                </div>
+                <div className="mt-2 h-[3px] w-full bg-surfaceLight"><div className={`h-full ${result ? 'bg-surfaceLight' : 'bg-accent'}`} style={{ width: `${result ? 100 : frac * 100}%`, transition: 'width 0.25s linear' }} /></div>
+                <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${result?.t === 'hit' ? 'text-accent' : ''}`}>{headline}</div>
+                <p className="mt-2 text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
+                <div className="mt-8">
+                    <Grid marks={marksFor(target, { showShields: !shooterIsMe })} onPick={iShoot ? aim : null} size="max-w-[330px]" />
+                </div>
+                <div className="mt-6 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                    <span>{shooterIsMe ? 'Their shields' : 'Your shields'}</span><span>{shieldsLeft(target)} left</span>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="pt-2">
             {/* ── top: the opponent, and what they are doing ───────────────── */}
@@ -323,13 +358,10 @@ export default function Duel({ onExit }) {
             </div>
             <div className={`mt-1 text-center font-data text-[11px] uppercase tracking-[0.2em] ${theyShoot ? 'text-accent' : 'text-textSecondary'}`}>{doing(foe, view, theyShoot)}</div>
             <div className="mt-3">
-                <Grid marks={marksFor(foe, { showShields: false })} onPick={iShoot ? aim : null} size="max-w-[200px]" />
+                <Grid marks={marksFor(foe, { showShields: false })} size="max-w-[200px]" />
             </div>
-            <div className={`mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] ${iShoot ? 'text-accent' : 'text-textSecondary'}`}>
-                {iShoot ? (shieldsLeft(foe) > 0 ? 'Your shot: pick a cell on their grid' : 'No shields left: any cell ends it')
-                    : theyShoot ? `${foe.name} was first: they take the shot`
-                    : lastShot && lastShot.round === view.round - 1 ? (lastShot.t === 'hit' ? `${lastShot.id === me.id ? 'You' : foe.name} broke a shield` : lastShot.t === 'miss' ? `${lastShot.id === me.id ? 'You' : foe.name} missed` : '')
-                    : ''}
+            <div className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
+                {lastShot && lastShot.round === view.round - 1 && lastShot.t === 'hit' ? `${lastShot.id === me.id ? 'You' : foe.name} broke a shield` : ''}
             </div>
 
             {/* ── middle: the card, centred, and your answer ───────────────── */}

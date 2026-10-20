@@ -5,8 +5,12 @@ import { drawCard, checkWord, makeRng } from './engine';
  * shields hidden on it. Points don't matter here.
  *
  * A round is a race: both see the same card, and the FIRST correct word takes
- * the round's one shot - a cell on the other grid. A shield there breaks,
- * otherwise a miss is marked. Then the next card. Once a player's three
+ * the round's one shot - a cell on the other grid. The attack is its own
+ * moment: the grid takes the screen, the shot lands (phase 'reveal', a beat
+ * for both to see it), and the cards come back. A shield there breaks and
+ * the broken shield STAYS on the board; a shot into an empty cell leaves no
+ * mark at all - the player has to remember where they have shot, and may
+ * waste a shot on the same empty cell twice. Once a player's three
  * shields are gone, the next shot that reaches them ends it: four good
  * guesses win. The slower player's edge is the grid, not the clock - where
  * they hid their shields, and where they guess yours are. Nobody answers
@@ -25,6 +29,7 @@ export const CELLS = GRID * GRID;
 export const SHIELDS = 3;
 export const CARD_MS = 20000;   // nobody answers within this and the card is thrown away
 export const SHOT_MS = 10000;   // the shooter has this long to aim
+export const REVEAL_MS = 1800;  // the shot's result stays on screen this long before the next card
 
 export function newMatch({ seed = Math.floor(Math.random() * 1e9), players }) {
     // players: [{ id, name, shields: [cell, cell, cell] }, { ... }]
@@ -81,13 +86,14 @@ export function shoot(m, id, cell, now) {
         foeNext = { ...foe, broken: [...foe.broken, cell] };
         entry = { round: m.round, t: 'hit', id, cell, left: shieldsLeft.length - 1 };
     } else {
-        if (foe.missed.includes(cell) || foe.broken.includes(cell)) return m; // already tried
-        foeNext = { ...foe, missed: [...foe.missed, cell] };
-        entry = { round: m.round, t: 'miss', id, cell };
+        if (foe.broken.includes(cell)) return m; // a broken shield is on the board; nothing to shoot
+        // a miss is recorded (for the log, and so the computer can remember) but never shown
+        foeNext = { ...foe, missed: foe.missed.includes(cell) ? foe.missed : [...foe.missed, cell] };
+        entry = { round: m.round, t: 'miss', id, cell, again: foe.missed.includes(cell) };
     }
     const next = { ...m, players: { ...m.players, [foe.id]: foeNext }, log: [...m.log, entry], lastShot: entry };
     if (!foeNext.alive) return { ...next, phase: 'over', winner: id, shooter: null };
-    return startRound(next, now);
+    return { ...next, phase: 'reveal', deadline: now + REVEAL_MS };
 }
 
 // The clock: throws away a card nobody answered, and a shot nobody took.
@@ -96,6 +102,7 @@ export function tick(m, now) {
     if (now < m.deadline) return m;
     if (m.phase === 'answer') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'thrown' }] }, now);
     if (m.phase === 'shot') return startRound({ ...m, log: [...m.log, { round: m.round, t: 'forfeit', id: m.shooter }] }, now);
+    if (m.phase === 'reveal') return startRound(m, now);
     return m;
 }
 
