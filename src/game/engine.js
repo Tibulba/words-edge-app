@@ -10,6 +10,7 @@ import { rawData, rawEncyclopedia, enrichTagRules, commonWordsMap } from './word
 import { wordnetCategories } from './wordnet';
 import { brandCategories } from './brands';
 import { morePrompts, moreCommon, moreTags } from './more';
+import { wideCategories, wideTags } from './more2';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -85,6 +86,25 @@ function buildIndex() {
     for (const tag in moreTags) {
         for (const raw of moreTags[tag]) {
             const w = raw.trim().toLowerCase();
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
+        }
+    }
+    // The wide net (more2.js): only widens what is accepted, never what is dealt.
+    for (const key in wideCategories) {
+        if (!megaDB[key]) megaDB[key] = [];
+        for (const raw of wideCategories[key]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
+            megaDB[key].push(w);
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].categories.includes(key)) Encyclopedia[w].categories.push(key);
+        }
+    }
+    for (const tag in wideTags) {
+        for (const raw of wideTags[tag]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
             if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
             if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
         }
