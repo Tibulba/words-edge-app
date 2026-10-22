@@ -256,7 +256,7 @@ export async function startScore(mode = 'rite') {
     }
     const now = g.ctx.currentTime;
     run.bus.gain.setValueAtTime(0, now);
-    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 1.5 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
+    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 0.85 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
     run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
     if (run.mode === 'rite') { run.timer = setInterval(tick, 100); tick(); }
 }

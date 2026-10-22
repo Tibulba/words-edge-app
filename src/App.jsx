@@ -146,6 +146,11 @@ export default function App() {
 
             <div className="glitch-in mt-10 flex flex-col gap-3" style={{ animationDelay: '0.28s' }}>
                 <Btn primary ref={playRef} onClick={() => { play('toll'); go('play'); }}><span className="inline-flex items-center justify-center gap-3"><PlayIcon />Play</span></Btn>
+                {/* The duel: two players, one card, shields on a grid. Points don't matter.
+                    Open from the first visit, like Play; the rest appear once you have played. */}
+                <Btn onClick={() => { play('toll'); go('duel'); }}>
+                    <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
+                </Btn>
                 {played && (
                     <Btn onClick={() => { play('woosh'); go('collection'); }}>
                         <span className="inline-flex items-center justify-center gap-3">
@@ -153,12 +158,6 @@ export default function App() {
                             Your arcana
                             <span className="text-textSecondary">{have}/{ARCANA.length}</span>
                         </span>
-                    </Btn>
-                )}
-                {/* The duel: two players, one card, shields on a grid. Points don't matter. */}
-                {played && (
-                    <Btn onClick={() => { play('toll'); go('duel'); }}>
-                        <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
                     </Btn>
                 )}
                 {/* Fool's mode: pick the word from four. Shown once you have played;
