@@ -5,6 +5,7 @@
  * They still count as right when a player types them.
  */
 export const notCore = {
+    Shoes: ['mule', 'mules', 'espadrille', 'plimsoll', 'plimsolls', 'galosh', 'galoshes', 'oxford', 'oxfords', 'pump', 'pumps', 'flat', 'flats', 'welly'],
     Shops: ['auchan', 'leclerc', 'edeka', 'rewe', 'kaufland', 'netto', 'penny', 'mercadona', 'jumbo', 'delhaize', 'colruyt', 'billa', 'biedronka', 'zabka', 'profi', 'kroger', 'ocado'],
     Airlines: ['tarom', 'aegean', 'pegasus', 'airbaltic', 'play', 'ita', 'lot', 'sas', 'austrian', 'finnair', 'vueling', 'wizzair', 'tap', 'alitalia'],
     Social: ['xing', 'kakao', 'kakaotalk', 'kuaishou', 'douyin', 'weibo', 'orkut', 'bebo', 'vkontakte', 'line', 'vsco', 'mastodon', 'periscope', 'clubhouse', 'nextdoor', 'meetup', 'goodreads', 'flickr', 'strava', 'wechat', 'quora', 'myspace', 'google+'],

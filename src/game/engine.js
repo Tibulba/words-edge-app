@@ -402,14 +402,20 @@ export function coreFor(prompt) {
         // up to 12 letters: dinosaurs and elements are long, and a long famous word is still famous
         return accepted.has(w) && !skip.has(w) && len >= 3 && len <= 12 && !w.includes(' ') && !w.includes('-');
     });
-    // one entry per word however it is spelled (rem / r.e.m.), so a card is not counted fair twice over
+    // one entry per word however it is spelled (rem / r.e.m.) and in either number
+    // (boot / boots), so a card is never counted fair on one word twice over
     const seen = new Set();
-    const unique = core.filter((w) => { const c = clean(w); if (seen.has(c)) return false; seen.add(c); return true; });
+    const unique = core.filter((w) => {
+        const c = clean(w);
+        if (seen.has(c) || (c.endsWith('s') && seen.has(c.slice(0, -1))) || (c.endsWith('es') && seen.has(c.slice(0, -2))) || seen.has(c + 's') || seen.has(c + 'es')) return false;
+        seen.add(c);
+        return true;
+    });
     coreCache.set(prompt.val, unique);
     return unique;
 }
 const fits = (w, rule, letter, constraints) => rule.check(w, letter) && constraints.every((c) => c.check(w));
-/* The well-known answers a card has: core words that pass all its rules. */
+/* The well-known answers a card has: core words that pass all its rules, most famous first. */
 export function knownAnswers(card) {
     return coreFor(card.prompt).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
 }

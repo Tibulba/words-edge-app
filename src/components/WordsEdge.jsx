@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor, optionsFor } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor, optionsFor, knownAnswers } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
@@ -275,7 +275,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             const wrong = options.filter((o) => !o.ok && !struck.includes(o.word)).map((o) => o.word);
             setStruck((s0) => [...s0, ...wrong.slice(0, 2)]);
         } else {
-            setHint(hintFor(card.target, card));
+            // the hint points at the most familiar answer the card allows, not the one it was built on
+            setHint(hintFor(knownAnswers(card)[0] || card.target, card));
         }
         setValue((v) => Math.max(1, Math.floor(v / 2)));
     };
