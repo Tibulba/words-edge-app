@@ -154,7 +154,8 @@ function doing(pl, view, isShooter) {
 export default function Duel({ onExit }) {
     const [stage, setStage] = useState('menu'); // menu | place | lobby | match | over
     const [kind, setKind] = useState('bot');    // bot | host | join
-    const [me] = useState(() => ({ id: myId(), name: 'You' }));
+    // the name the OTHER player sees for you: every screen calls you "You" itself
+    const [me] = useState(() => ({ id: myId(), name: 'Your rival' }));
     const [shields, setShields] = useState([]);
     const [code, setCode] = useState('');
     const [joinCode, setJoinCode] = useState('');
