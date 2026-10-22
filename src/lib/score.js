@@ -123,17 +123,83 @@ function eighth(s, t) {
     s.step += 1;
 }
 
+// ── Fool's mode: a silly little danse macabre, the same all the way through ──
+// A crooked waltz in A harmonic minor: oom-pah-pah from a tuba, a kazoo on the
+// tune, a woodblock on the downbeat, and the jester's cap shaken in the rests.
+// Eight bars of 3/4, looped; it does not follow the run.
+const FOOL_BPM = 150;
+const n = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// [midi, eighths] per note; 0 is a rest. Six eighths a bar.
+const FOOL_TUNE = [
+    [69, 2], [72, 1], [76, 1], [74, 1], [72, 1],
+    [71, 2], [68, 2], [64, 2],
+    [69, 2], [72, 1], [76, 1], [81, 1], [80, 1],
+    [81, 4], [0, 2],
+    [77, 2], [76, 1], [74, 1], [72, 1], [71, 1],
+    [72, 2], [69, 2], [64, 2],
+    [65, 1], [68, 1], [71, 1], [74, 1], [72, 1], [71, 1],
+    [69, 4], [0, 2],
+];
+// the chord under each bar: root for the oom, a triad for the pah-pah
+const FOOL_BASS = [[45, [57, 60, 64]], [40, [56, 59, 64]], [45, [57, 60, 64]], [45, [57, 60, 64]], [38, [57, 62, 65]], [45, [57, 60, 64]], [40, [56, 59, 62]], [45, [57, 60, 64]]];
+// when each tune note starts, in eighths from the top of the loop
+const FOOL_STARTS = (() => { let at = 0; return FOOL_TUNE.map(([m, d]) => { const s = { at, m, d }; at += d; return s; }); })();
+const FOOL_LOOP = 48; // eighths
+
+function buildFools(ctx, master) {
+    const bus = ctx.createGain(); bus.gain.value = 0; bus.connect(master);
+    return { mode: 'fools', ctx, bus, layers: [], nodes: [], noise: noiseBuffer(ctx), timer: 0, next: ctx.currentTime + 0.1, step: 0 };
+}
+
+function kazoo(ctx, to, t, f, dur) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.02);
+    g.gain.setValueAtTime(0.32, t + Math.max(0.03, dur - 0.05)); g.gain.linearRampToValueAtTime(0, t + dur);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 2.2;
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 6.5;
+    const depth = ctx.createGain(); depth.gain.value = f * 0.022;
+    lfo.connect(depth); depth.connect(o.frequency);
+    o.connect(bp); bp.connect(g); g.connect(to);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+}
+
+function foolEighth(s, t) {
+    const { ctx, bus } = s;
+    const step = s.step % FOOL_LOOP;
+    const bar = step / 6 | 0, inBar = step % 6;
+    // the tune
+    const note = FOOL_STARTS.find((x) => x.at === step);
+    if (note && note.m) kazoo(ctx, bus, t, n(note.m), note.d * (60 / FOOL_BPM / 2) * 0.92);
+    // oom-pah-pah
+    const [root, triad] = FOOL_BASS[bar];
+    if (inBar === 0) {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 3; lp.connect(bus);
+        strike(ctx, lp, t, { type: 'sawtooth', f: n(root), d: 0.32, peak: 0.55 });
+        strike(ctx, bus, t, { f: 1250, sweep: 900, d: 0.05, peak: 0.12 }); // the woodblock
+    } else if (inBar === 2 || inBar === 4) {
+        for (const m of triad) strike(ctx, bus, t, { type: 'triangle', f: n(m), d: 0.14, peak: 0.07 });
+    }
+    // the cap, shaken in the rests
+    if (note && !note.m) {
+        for (let i = 0; i < 6; i++) strike(ctx, bus, t + i * 0.045, { f: [2349, 2794, 2637, 3136, 2489, 2960][i], d: 0.14, peak: 0.05 });
+    }
+    s.step += 1;
+}
+
 function tick() {
     const s = run;
     if (!s) return;
-    const bpm = 56 + 44 * intensity;            // the rite quickens
-    const dt = 60 / bpm / 2;                    // an eighth
-    while (s.next < s.ctx.currentTime + 0.25) { eighth(s, s.next); s.next += dt; }
+    const fools = s.mode === 'fools';
+    const bpm = fools ? FOOL_BPM : 56 + 44 * intensity; // the rite quickens; the fool keeps his pace
+    const dt = 60 / bpm / 2;                            // an eighth
+    while (s.next < s.ctx.currentTime + 0.25) { (fools ? foolEighth : eighth)(s, s.next); s.next += dt; }
 }
 
-/* Start the score (after the gate; silent if sound is off or locked). */
+/* Start the score (after the gate; silent if sound is off or locked). `mode` is 'rite' (a run, a duel) or 'fools'. */
 let starting = false;
-export async function startScore() {
+export async function startScore(mode = 'rite') {
+    if (run && run.mode !== mode) stopScore(0.8);
     if (run || starting || !soundOn()) return;
     const g = audioGraph();
     if (!g) return;
@@ -142,10 +208,10 @@ export async function startScore() {
     if (g.ctx.state !== 'running') { try { await g.ctx.resume(); } catch { /* locked until a gesture */ } }
     starting = false;
     if (run || !soundOn() || g.ctx.state !== 'running') return;
-    run = build(g.ctx, g.master);
+    run = mode === 'fools' ? buildFools(g.ctx, g.master) : { mode: 'rite', ...build(g.ctx, g.master) };
     const now = g.ctx.currentTime;
     run.bus.gain.setValueAtTime(0, now);
-    run.bus.gain.linearRampToValueAtTime(LEVEL, now + 2.5);
+    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 0.75 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
     run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
     run.timer = setInterval(tick, 60);
     tick();

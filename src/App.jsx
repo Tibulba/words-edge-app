@@ -33,7 +33,7 @@ const GAME = new Set(['play', 'fools', 'duel']);
 let gateOpen = false;
 function playFor(screen) {
     if (!gateOpen) return;
-    if (GAME.has(screen)) { stopMusic(1.5); setIntensity(0); startScore(); } else { stopScore(1.5); startMusic(); }
+    if (GAME.has(screen)) { stopMusic(1.5); setIntensity(0); startScore(screen === 'fools' ? 'fools' : 'rite'); } else { stopScore(1.5); startMusic(); }
 }
 
 export default function App() {
