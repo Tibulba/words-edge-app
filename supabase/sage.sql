@@ -29,7 +29,7 @@ create table if not exists public.sage_review (
     primary key (prompt, word)
 );
 
-create or replace view public.sage_tally as
+create or replace view public.sage_tally with (security_invoker = true) as
 select s.prompt,
        max(s.label)                 as label,
        s.word,
@@ -66,7 +66,9 @@ create policy "admin reviews" on public.sage_review
     using (auth.jwt() ->> 'email' = 'tiberiu.capsali@gmail.com')
     with check (auth.jwt() ->> 'email' = 'tiberiu.capsali@gmail.com');
 
--- Views run with the owner's rights, so these grants are what expose them.
+-- sage_tally runs with the reader's rights (security_invoker), so the row rules on
+-- sage_stands apply to it: only the admin sees the tally. sage_accepted runs with
+-- the owner's rights on purpose, so every player can fetch the accepted words.
 grant select on public.sage_accepted to anon, authenticated;
 grant select on public.sage_tally to authenticated;
 grant insert on public.sage_stands to anon, authenticated;
