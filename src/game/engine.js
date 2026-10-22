@@ -15,6 +15,7 @@ import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './m
 import { variants } from './spelling';
 import { isWord } from './lexicon';
 import { learned } from './sage';
+import { notCore } from './core';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -193,15 +194,35 @@ export const LETTER_RULES = [
     { id: 'in', type: 'has_char', label: 'CONTAINS', demand: 'contain', check: (w, c) => w.includes(c) },
 ];
 
+// The extra rules a card can carry from RULE_2_AT on. Many on purpose: the deal
+// only keeps a combination that leaves at least MIN_ANSWERS well-known answers
+// (drawStandardCard), so a rule that would be unfair on one card is simply not
+// picked there. `type` groups rules that cannot share a card (see compatible).
+const vowelCount = (w) => (clean(w).match(/[aeiou]/g) || []).length;
+const L = (w) => clean(w).length;
 export const EXTRA_CONSTRAINTS = [
-    { type: 'pos_end', header: 'SUFFIX', val: 'S', check: (w) => w.endsWith('s') },
-    { type: 'no_char', header: 'EXCLUDE', val: 'E', check: (w) => !w.includes('e') },
-    { type: 'no_char', header: 'EXCLUDE', val: 'A', check: (w) => !w.includes('a') },
-    { type: 'len_min', header: 'LENGTH', val: '> 5', check: (w) => clean(w).length > 5 },
-    { type: 'len_max', header: 'LENGTH', val: '< 7', check: (w) => clean(w).length < 7 },
-    { type: 'structure', header: 'FORMAT', val: '2 WORDS', check: (w) => w.includes(' ') },
+    // what it ends with
+    ...['S', 'Y', 'E', 'A', 'N', 'R', 'T', 'O', 'L', 'K', 'D', 'H'].map((x) => ({ type: 'pos_end', header: 'ENDS WITH', val: x, check: (w) => clean(w).endsWith(x.toLowerCase()) })),
+    { type: 'end_class', header: 'ENDS IN', val: 'A VOWEL', check: (w) => /[aeiou]$/.test(clean(w)) },
+    { type: 'end_class', header: 'ENDS IN', val: 'A CONSONANT', check: (w) => /[^aeiou]$/.test(clean(w)) },
+    // a letter it must not have
+    ...['E', 'A', 'O', 'I', 'U', 'R', 'S', 'T', 'N', 'L'].map((x) => ({ type: 'no_char', header: 'EXCLUDE', val: x, check: (w) => !w.toLowerCase().includes(x.toLowerCase()) })),
+    // a second letter it must have
+    ...['R', 'N', 'T', 'L', 'O', 'I', 'U', 'S'].map((x) => ({ type: 'also_has', header: 'ALSO HAS', val: x, check: (w) => w.toLowerCase().includes(x.toLowerCase()) })),
+    // how long
+    ...[4, 5, 6, 7].map((n) => ({ type: 'len', header: 'LENGTH', val: `> ${n}`, check: (w) => L(w) > n })),
+    ...[5, 6, 7, 8].map((n) => ({ type: 'len', header: 'LENGTH', val: `< ${n}`, check: (w) => L(w) < n })),
+    ...[4, 5, 6, 7].map((n) => ({ type: 'len', header: 'LETTERS', val: String(n), check: (w) => L(w) === n })),
+    { type: 'len', header: 'LENGTH', val: 'EVEN', check: (w) => L(w) % 2 === 0 },
+    { type: 'len', header: 'LENGTH', val: 'ODD', check: (w) => L(w) % 2 === 1 },
+    // its vowels
+    { type: 'vowels', header: 'VOWELS', val: '3+', check: (w) => vowelCount(w) >= 3 },
+    { type: 'vowels', header: 'VOWELS', val: 'ONLY 2', check: (w) => vowelCount(w) === 2 },
+    { type: 'vowels', header: 'VOWELS', val: 'ONLY 1', check: (w) => vowelCount(w) === 1 },
+    // its shape
+    { type: 'structure', header: 'FORMAT', val: '2 WORDS', check: (w) => w.trim().includes(' ') },
     { type: 'structure', header: 'FORMAT', val: 'DOUBLE', check: (w) => /(.)\1/.test(clean(w)) },
-    { type: 'vowels', header: 'VOWELS', val: '3+', check: (w) => (w.match(/[aeiou]/gi) || []).length >= 3 },
+    { type: 'structure', header: 'EVERY LETTER', val: 'ONCE', check: (w) => { const c = clean(w); return new Set(c).size === c.length; } },
 ];
 
 // ── Randomness ──────────────────────────────────────────────────────────────
@@ -236,11 +257,15 @@ function targetPool(prompt) {
 // A new rule may not duplicate an existing one, nor exclude a letter that
 // another rule requires.
 function compatible(candidate, active) {
-    const positional = ['pos_start', 'pos_end', 'has_char'];
+    const positional = ['pos_start', 'pos_end', 'has_char', 'also_has'];
+    const family = (t) => (t === 'end_class' ? 'pos_end' : t); // one rule about the ending
     for (const rule of active) {
-        if (candidate.type === rule.type) return false;
+        if (family(candidate.type) === family(rule.type)) return false;
+        // must-not-have against must-have, the same letter
         if (rule.type === 'no_char' && positional.includes(candidate.type) && rule.val === candidate.val) return false;
         if (candidate.type === 'no_char' && positional.includes(rule.type) && candidate.val === rule.val) return false;
+        // "also has R" on a card that already says R somewhere says nothing new
+        if (candidate.type === 'also_has' && positional.includes(rule.type) && candidate.val === rule.val) return false;
     }
     return true;
 }
@@ -319,41 +344,29 @@ export function tickMsFor(multiplier, cardsCleared = 0) {
 // to mind is usually right. No extra constraints.
 function drawWarmupCard(rng, recent = []) {
     const easy = PROMPTS.filter((p) => tierOf(p) === 1);
-    const prompt = pickPrompt(rng, easy, recent);
-
-    // Curated common answers that the dictionary also accepts, short and single-word.
-    const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
-    const curated = (commonWordsMap[prompt.val] || popCommon[prompt.val] || []).filter(
-        (w) => accepted.has(w) && !w.includes(' ') && w.length >= 3 && w.length <= 7,
-    );
-
-    // Group by first letter and keep only letters with room for a guess to land.
-    const byLetter = {};
-    for (const w of curated) (byLetter[w[0]] ||= []).push(w);
-    let letters = Object.keys(byLetter).filter((l) => byLetter[l].length >= 2);
-    if (!letters.length) letters = Object.keys(byLetter);
-    if (!letters.length) return drawStandardCard(rng, 0); // should not happen; data guard
-
-    const letter = letters[Math.floor(rng() * letters.length)];
-    const options = byLetter[letter];
-    const target = options[Math.floor(rng() * options.length)];
-
-    return {
-        prompt,
-        rule: LETTER_RULES[0],
-        letter: letter.toUpperCase(),
-        constraints: [],
-        target,
-        multiplier: multiplierFor(0),
-    };
+    // a tier-1 prompt and a first letter with at least WARMUP_ANSWERS well-known answers
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const prompt = pickPrompt(rng, easy, recent);
+        const core = coreFor(prompt).filter((w) => w.length <= 7);
+        const byLetter = {};
+        for (const w of core) (byLetter[w[0]] ||= []).push(w);
+        const letters = Object.keys(byLetter).filter((l) => byLetter[l].length >= WARMUP_ANSWERS);
+        if (!letters.length) continue;
+        const letter = letters[Math.floor(rng() * letters.length)];
+        const options = byLetter[letter];
+        return {
+            prompt,
+            rule: LETTER_RULES[0],
+            letter: letter.toUpperCase(),
+            constraints: [],
+            target: options[Math.floor(rng() * options.length)],
+            multiplier: multiplierFor(0),
+            known: options.length,
+        };
+    }
+    return drawStandardCard(rng, 0, recent); // data guard; should not happen
 }
 
-// Cards are generated backwards from a target word we know exists, so every
-// card is guaranteed solvable. Constraints are only ever drawn from the set the
-// target already satisfies.
-// `recent` is the last few cards dealt: a prompt seen in them is not dealt
-// again, and a letter rule identical to the card before is redrawn, so the
-// same question never comes twice in a row.
 export function drawCard(rng, cardsCleared = 0, recent = []) {
     if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng, recent);
     return drawStandardCard(rng, cardsCleared, recent);
@@ -366,64 +379,83 @@ function pickPrompt(rng, list, recent) {
     return from[Math.floor(rng() * from.length)];
 }
 
-function drawStandardCard(rng, cardsCleared, recent = []) {
-    // The tiers admitted on this deal; the pool widens as the run goes on.
-    const prompt = pickPrompt(rng, deckFor(rng, cardsCleared), recent);
-
-    let pool = targetPool(prompt);
-    if (!pool.length) pool = ['apple'];
-
-    // Prefer short, common, single-word answers — they make better puzzles.
-    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val];
-    const common = curated ? pool.filter((w) => curated.includes(w.toLowerCase().trim())) : [];
-    let candidates = (common.length ? common : pool).filter((w) => {
+// ── Fair cards ──────────────────────────────────────────────────────────────
+// Two vocabularies, deliberately. The game ACCEPTS a huge library (every dog
+// breed, every film, both spellings), but it only ASKS what a player can be
+// expected to know: a card is built from a category's well-known core (the
+// first CORE_N of its curated list, which are written most-famous-first; single
+// words, 3-12 letters; minus the accepted-but-obscure words in core.js), and it is only dealt if at least MIN_ANSWERS of those
+// well-known words fit ALL its rules. "An animal, starts with D, no I" passes
+// (dog, duck, deer, donkey); a card only "dachshund" could answer never appears.
+const CORE_N = 45;
+const MIN_ANSWERS = 3;        // one or two rules
+const MIN_ANSWERS_HARD = 2;   // three rules: few words fit three rules at once
+const WARMUP_ANSWERS = 3;
+const coreCache = new Map();
+export function coreFor(prompt) {
+    if (coreCache.has(prompt.val)) return coreCache.get(prompt.val);
+    const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
+    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || [];
+    const skip = new Set(notCore[prompt.val] || []);
+    const core = [...new Set(curated.slice(0, CORE_N).map((w) => w.toLowerCase().trim()))].filter((w) => {
         const len = clean(w).length;
-        return len >= 3 && len <= 9 && !w.includes(' ') && !w.includes('-');
+        // up to 12 letters: dinosaurs and elements are long, and a long famous word is still famous
+        return accepted.has(w) && !skip.has(w) && len >= 3 && len <= 12 && !w.includes(' ') && !w.includes('-');
     });
-    if (!candidates.length) candidates = pool;
+    // one entry per word however it is spelled (rem / r.e.m.), so a card is not counted fair twice over
+    const seen = new Set();
+    const unique = core.filter((w) => { const c = clean(w); if (seen.has(c)) return false; seen.add(c); return true; });
+    coreCache.set(prompt.val, unique);
+    return unique;
+}
+const fits = (w, rule, letter, constraints) => rule.check(w, letter) && constraints.every((c) => c.check(w));
+/* The well-known answers a card has: core words that pass all its rules. */
+export function knownAnswers(card) {
+    return coreFor(card.prompt).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
+}
 
-    const target = (candidates[Math.floor(rng() * candidates.length)] || 'apple').toLowerCase().trim();
-
-    // Letter rule: slides from all STARTS WITH toward half as the run goes on.
-    const rule = pickRule(rng, cardsCleared);
-
-    const letters = target.replace(/[^a-z]/g, '');
-    let letter;
-    if (rule.id === 'start') letter = target[0];
-    else if (rule.id === 'end') letter = target[target.length - 1];
-    else letter = letters[Math.floor(rng() * letters.length)];
-    letter = (letter || 'a').toUpperCase();
-    // the same rule and letter as the card before: deal again (once)
+function drawStandardCard(rng, cardsCleared, recent = []) {
+    const deck = deckFor(rng, cardsCleared);
+    const want = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules on this card
+    const need = want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
     const last = recent[recent.length - 1];
-    if (last && last.rule?.id === rule.id && last.letter === letter && !recent.__redrawn) {
-        const again = [...recent]; again.__redrawn = true;
-        return drawStandardCard(rng, cardsCleared, again);
-    }
+    let best = null;
 
-    const active = [{ type: rule.type, val: letter }];
-    const constraints = [];
-    const solvable = EXTRA_CONSTRAINTS.filter((c) => c.check(target) && compatible(c, active));
+    for (let attempt = 0; attempt < 40; attempt++) {
+        // a new prompt every few attempts, so one thin category cannot stall the deal
+        const prompt = attempt % 4 === 0 || !best ? pickPrompt(rng, deck, recent) : best.prompt;
+        const core = coreFor(prompt);
+        if (core.length < need) continue;
+        const target = core[Math.floor(rng() * core.length)];
 
-    // The payoff steps: a second rule at RULE_2_AT, a third at RULE_3_AT.
-    // Deterministic on purpose — crossing the line is the moment.
-    if (cardsCleared >= RULE_2_AT && solvable.length) {
-        const picked = solvable.splice(Math.floor(rng() * solvable.length), 1)[0];
-        constraints.push(picked);
-        active.push(picked);
-    }
-    if (cardsCleared >= RULE_3_AT) {
-        const valid = solvable.filter((c) => compatible(c, active));
-        if (valid.length) constraints.push(valid[Math.floor(rng() * valid.length)]);
-    }
+        // Letter rule: slides from all STARTS WITH toward half as the run goes on.
+        const rule = pickRule(rng, cardsCleared);
+        const letters = target.replace(/[^a-z]/g, '');
+        let letter = rule.id === 'start' ? target[0] : rule.id === 'end' ? target[target.length - 1] : letters[Math.floor(rng() * letters.length)];
+        letter = (letter || 'a');
+        // the same rule and letter as the card before: try again
+        if (last && last.rule?.id === rule.id && last.letter === letter.toUpperCase()) continue;
 
-    return {
-        prompt,
-        rule,
-        letter,
-        constraints,
-        target,
-        multiplier: multiplierFor(constraints.length),
-    };
+        // the extra rules: chosen from those the target passes, and only if enough
+        // well-known words still fit once they are added
+        const active = [{ type: rule.type, val: letter.toUpperCase() }];
+        const constraints = [];
+        let pool = core.filter((w) => fits(w, rule, letter, []));
+        if (pool.length < need) continue;
+        const options = EXTRA_CONSTRAINTS.filter((c) => c.check(target));
+        for (let k = 0; k < want; k++) {
+            const viable = options.filter((c) => !constraints.includes(c) && compatible(c, active) && pool.filter((w) => c.check(w)).length >= need);
+            if (!viable.length) break;
+            const picked = viable[Math.floor(rng() * viable.length)];
+            constraints.push(picked); active.push(picked);
+            pool = pool.filter((w) => picked.check(w));
+        }
+        const card = { prompt, rule, letter: letter.toUpperCase(), constraints, target, multiplier: multiplierFor(constraints.length), known: pool.length };
+        if (constraints.length === want) return card;
+        // a card with fewer rules than the run has earned is a fallback, kept if nothing better turns up
+        if (!best || constraints.length > best.constraints.length) best = card;
+    }
+    return best || drawWarmupCard(rng, recent);
 }
 
 // ── Answer checking ─────────────────────────────────────────────────────────
