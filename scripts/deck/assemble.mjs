@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = process.argv[2];
 const parts = [];
-for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n']) { const f = path.join(here, n + '.mjs'); if (fs.existsSync(f)) parts.push(await import(f)); }
+for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p']) { const f = path.join(here, n + '.mjs'); if (fs.existsSync(f)) parts.push(await import(f)); }
 // where a list wandered off its subject, everything from the marker on is dropped
 const CUT = { Cartoons: 'bluey s dad', Coffee: 'calypso coffee', Beers: 'mc chouffe', Cocktails: 'bensonhurst', Holidays: 'national day of sweden', Social: 'google buzz', CarBrands: 'trabant' };
 const prompts = parts.find((m) => m.prompts).prompts;
