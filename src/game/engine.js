@@ -11,6 +11,10 @@ import { wordnetCategories } from './wordnet';
 import { brandCategories } from './brands';
 import { morePrompts, moreCommon, moreTags } from './more';
 import { wideCategories, wideTags } from './more2';
+import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './more3';
+import { variants } from './spelling';
+import { isWord } from './lexicon';
+import { learned } from './sage';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -109,6 +113,28 @@ function buildIndex() {
             if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
         }
     }
+    // The popular deck (more3.js): popCommon is dealt from and accepted,
+    // popWide only accepted, popTags for its tag prompts.
+    for (const lists of [popCommon, popWide]) {
+        for (const key in lists) {
+            if (!megaDB[key]) megaDB[key] = [];
+            for (const raw of lists[key]) {
+                const w = raw.trim().toLowerCase();
+                if (!w) continue;
+                megaDB[key].push(w);
+                if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+                if (!Encyclopedia[w].categories.includes(key)) Encyclopedia[w].categories.push(key);
+            }
+        }
+    }
+    for (const tag in popTags) {
+        for (const raw of popTags[tag]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
+        }
+    }
 
     // Every word in a tag rule earns that tag.
     for (const tag in enrichTagRules) {
@@ -158,6 +184,7 @@ export const PROMPTS = [
     { label: 'Electronic / Tech', type: 'tag', val: 'tech' },
     { label: 'Something Soft', type: 'tag', val: 'soft' },
     ...morePrompts,
+    ...popPrompts,
 ];
 
 export const LETTER_RULES = [
@@ -244,9 +271,9 @@ export const RULE_3_AT = 16;    // third rule, 25x
 // abstract, needs a lateral step. Anything unlisted is a 2.
 const TIER = {
     1: ['Animals', 'Fruit', 'Food', 'Vegetables', 'Clothing', 'Countries', 'Sports', 'Jobs',
-        'Colours', 'Body', 'Vehicles', 'Drinks', 'Desserts', 'Weather', 'Birds', 'Rooms', 'Furniture', 'Toys'],
+        'Colours', 'Body', 'Vehicles', 'Drinks', 'Desserts', 'Weather', 'Birds', 'Rooms', 'Furniture', 'Toys', ...popTier1],
     3: ['late_excuse', 'expensive', 'smelly', 'sticky', 'tech', 'scary', 'sleepy', 'wedding',
-        'beach', 'toolbox', 'pizza', 'garden', 'winter', 'wallet'],
+        'beach', 'toolbox', 'pizza', 'garden', 'winter', 'wallet', ...popTier3],
 };
 const tierOf = (p) => (TIER[1].includes(p.val) ? 1 : TIER[3].includes(p.val) ? 3 : 2);
 
@@ -296,7 +323,7 @@ function drawWarmupCard(rng, recent = []) {
 
     // Curated common answers that the dictionary also accepts, short and single-word.
     const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
-    const curated = (commonWordsMap[prompt.val] || []).filter(
+    const curated = (commonWordsMap[prompt.val] || popCommon[prompt.val] || []).filter(
         (w) => accepted.has(w) && !w.includes(' ') && w.length >= 3 && w.length <= 7,
     );
 
@@ -347,7 +374,7 @@ function drawStandardCard(rng, cardsCleared, recent = []) {
     if (!pool.length) pool = ['apple'];
 
     // Prefer short, common, single-word answers — they make better puzzles.
-    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val];
+    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val];
     const common = curated ? pool.filter((w) => curated.includes(w.toLowerCase().trim())) : [];
     let candidates = (common.length ? common : pool).filter((w) => {
         const len = clean(w).length;
@@ -441,12 +468,15 @@ function inDictionary(prompt, input) {
     const { megaDB, Encyclopedia } = buildIndex();
     const needle = clean(input.toLowerCase());
     const budget = typoBudget(needle.length);
+    // the word and its other spellings (colour / color, doughnut / donut, aubergine / eggplant)
+    const needles = [needle, ...variants(input).map((v) => clean(v))];
 
     // Tolerate a stray plural in either direction.
-    const matches = (candidate) =>
-        candidate === needle ||
-        (needle.endsWith('s') && candidate === needle.slice(0, -1)) ||
-        candidate + 's' === needle;
+    const matchOne = (candidate, n) =>
+        candidate === n ||
+        (n.endsWith('s') && candidate === n.slice(0, -1)) ||
+        candidate + 's' === n;
+    const matches = (candidate) => needles.some((n) => matchOne(candidate, n));
 
     // Gather this prompt's candidates once, so the exact pass and the fuzzy
     // fallback walk the same set.
@@ -496,11 +526,61 @@ export function checkWord(card, raw) {
         }
     }
     if (!inDictionary(card.prompt, word)) {
-        // The game rules on it; it doesn't apologise for a gap. The override
-        // button is where the player gets to disagree.
-        return { ok: false, overridable: true, message: `Doesn't count as ${card.prompt.label}` };
+        // the learning dictionary: a word this device stood by, or one enough players have
+        if (learned(card.prompt.val, word)) return { ok: true, overridable: false, message: '', learned: true };
+        // Three tiers. A real word the book lacks for this card: the book admits
+        // the gap and the player may stand by it. Not a word we know at all: a
+        // typo or nothing, and no standing by it - but if it is one slip away
+        // from an answer we do have, offer that.
+        const known = isWord(word) || knownAnywhere(word);
+        const suggestion = suggestFor(card, word);
+        return {
+            ok: false,
+            overridable: known,
+            tier: known ? 2 : 3,
+            message: known ? `Not in our book for ${card.prompt.label}` : 'Not a word we know',
+            suggestion,
+        };
     }
     return { ok: true, overridable: false, message: '' };
+}
+
+// Every word the index holds, in any category or tag, cleaned - so a word the
+// book knows elsewhere ("mountain dew" under Food) counts as a real word here.
+let allClean = null;
+function knownAnywhere(word) {
+    if (!allClean) {
+        const { megaDB, Encyclopedia } = buildIndex();
+        allClean = new Set();
+        for (const k in Encyclopedia) allClean.add(Encyclopedia[k].clean);
+        for (const k in megaDB) for (const it of megaDB[k]) allClean.add(clean(it.toLowerCase()));
+    }
+    const c = clean(word.toLowerCase());
+    return allClean.has(c) || (c.endsWith('s') && allClean.has(c.slice(0, -1)));
+}
+
+// "Did you mean ...?": the nearest accepted answer for this card, one slip
+// further than the silent typo tolerance allows, that also passes the card's
+// letter rule and constraints. Curated common answers first, then the pool.
+export function suggestFor(card, word) {
+    const needle = clean(word.toLowerCase());
+    if (needle.length < 4) return null;
+    const budget = Math.min(3, typoBudget(needle.length) + 1);
+    const letter = card.letter.toLowerCase();
+    const fits = (w) => card.rule.check(w, letter) && card.constraints.every((c) => c.check(w));
+    const curated = commonWordsMap[card.prompt.val] || moreCommon[card.prompt.val] || popCommon[card.prompt.val] || [];
+    let best = null, bestD = 99;
+    const consider = (item) => {
+        const w = item.toLowerCase().trim();
+        const c = clean(w);
+        if (c === needle || Math.abs(c.length - needle.length) > budget) return;
+        for (let d = 1; d <= budget && d < bestD; d++) {
+            if (within(needle, c, d)) { if (fits(w)) { best = w; bestD = d; } return; }
+        }
+    };
+    for (const item of curated) consider(item);
+    if (bestD > 1) for (const item of targetPool(card.prompt)) { consider(item); if (bestD === 1) break; }
+    return best;
 }
 
 // Fool's mode: the answer among decoys. One option is the card's own target;
@@ -529,7 +609,7 @@ export function optionsFor(card, rng, n = 4) {
     // decoy it is just noise - so each category's curated common list is
     // preferred, and the whole pool is the fallback.
     const everyday = (p) => {
-        const curated = commonWordsMap[p.val] || moreCommon[p.val];
+        const curated = commonWordsMap[p.val] || moreCommon[p.val] || popCommon[p.val];
         const pool = targetPool(p);
         if (!curated) return pool;
         const common = pool.filter((w) => curated.includes(w.toLowerCase().trim()));

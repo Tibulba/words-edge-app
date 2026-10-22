@@ -12,6 +12,9 @@ import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
 import { startMusic, stopMusic, duckMusic } from './lib/music';
 import { FrameContext } from './components/Frame';
 import GateEye from './components/GateEye';
+import Sage, { isSageAdmin } from './screens/Sage';
+import { loadLexicon } from './game/lexicon';
+import { syncSage } from './game/sage';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -49,6 +52,9 @@ export default function App() {
         const onGesture = () => { unlock(); startMusic(); };
         // fetch and decode the track now, and start it if the browser lets us before a gesture
         startMusic();
+        // the lexicon (is this a word?) and what S.A.G.E. has learned, for the verdicts
+        loadLexicon();
+        syncSage();
         const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
         document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
@@ -79,6 +85,7 @@ export default function App() {
     if (screen === 'about') return page(<About onBack={home} />);
     if (screen === 'board') return page(<Leaderboard user={user} onBack={home} onSignIn={() => go('account')} />);
     if (screen === 'account') return page(<Account user={user} onBack={home} />);
+    if (screen === 'sage') return page(<Sage user={user} onBack={home} />);
 
     const h = history(); const owned = collection(); const have = Object.keys(owned).length;
     const foolOwned = !!owned['fools-cap']; // The Fool's Cap unlocks Fool's mode
@@ -158,6 +165,9 @@ export default function App() {
                 <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) startMusic(); else stopMusic(); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
                 </button>
+                {isSageAdmin(user) && (
+                    <button type="button" onClick={() => go('sage')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">S.A.G.E.</button>
+                )}
             </div>
             </div>
 

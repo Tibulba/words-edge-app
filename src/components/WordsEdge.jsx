@@ -6,6 +6,7 @@ import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
+import { stand, STANDS_PER_RUN } from '../game/sage';
 import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -57,6 +58,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [entry, setEntry] = useState('');
     const [message, setMessage] = useState('');
     const [overridable, setOverridable] = useState(false);
+    const [suggestion, setSuggestion] = useState(null); // "did you mean ...?"
+    const [stands, setStands] = useState(0);            // times this run has stood by a word
     const [hint, setHint] = useState('');
     const [hintUsed, setHintUsed] = useState(false);
     const [shake, setShake] = useState(false);
@@ -95,6 +98,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setValue(START_SCORE * next.multiplier);
         setEntry('');
         setMessage('');
+        setSuggestion(null);
         setOverridable(false);
         setHint('');
         setHintUsed(false);
@@ -104,6 +108,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const start = useCallback(() => {
         rng.current = makeRng(seed ?? undefined); recent.current = [];
         setScore(START_SCORE);
+        setStands(0);
         setCleared(0);
         setArcana(null);
         setStage(0);
@@ -162,10 +167,11 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (phase === 'playing' && autoFocus) inputRef.current?.focus();
     }, [phase, card, autoFocus]);
 
-    const reject = (text, canOverride) => {
+    const reject = (text, canOverride, suggest = null) => {
         play('wrong');
         setMessage(text);
         setOverridable(canOverride);
+        setSuggestion(suggest);
         setShake(true);
         setTimeout(() => setShake(false), 500);
     };
@@ -197,17 +203,31 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const verdict = checkWord(card, entry);
         if (!verdict) return;
         if (verdict.ok) {
+            setSuggestion(null);
             advance(value, true);
         } else {
-            reject(verdict.message, verdict.overridable);
+            // a real word the book lacks may be stood by, a few times a run; a typo may not
+            reject(verdict.message, verdict.overridable && stands < STANDS_PER_RUN, verdict.suggestion);
         }
     };
 
-    // "I'm right" — the dictionary is thin, not the player wrong. Worth a
-    // token 10 points so it's never the profitable move.
+    // "I don't care, I'm right" - the book is thin, not the player wrong. Half
+    // the card's value, up to STANDS_PER_RUN times a run, and S.A.G.E. keeps the
+    // word: for this device from now on, and as one voice in the cloud.
     const override = () => {
         if (run.current) run.current.overrides += 1;
-        advance(10 * card.multiplier);
+        stand(card.prompt.val, card.prompt.label, entry);
+        setStands((n) => n + 1);
+        setSuggestion(null);
+        advance(Math.max(card.multiplier, Math.floor(value / 2)));
+    };
+
+    // "Did you mean ...?" - one tap takes the near miss as the answer, at full value
+    const takeSuggestion = () => {
+        if (!suggestion) return;
+        const verdict = checkWord(card, suggestion);
+        setSuggestion(null);
+        if (verdict?.ok) { setEntry(suggestion); advance(value, true); }
     };
 
     // Skipping scales with the multiplier, so it bites in proportion to what a
@@ -467,14 +487,27 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     </p>
                 )}
                 {message && <p className="font-data text-[13px] uppercase tracking-[0.12em] text-accent">{message}</p>}
-                {overridable && (
-                    <button
-                        onClick={override}
-                        className="mt-2 border-b border-textSecondary/40 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent hover:text-textPrimary"
-                    >
-                        I don't care, I'm right
-                    </button>
-                )}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+                    {suggestion && (
+                        <button
+                            type="button"
+                            onClick={takeSuggestion}
+                            className="border-b border-accent/60 font-data text-[12px] uppercase tracking-[0.15em] text-textPrimary transition-colors hover:border-accent hover:text-accent"
+                        >
+                            Did you mean {suggestion}?
+                        </button>
+                    )}
+                    {overridable && (
+                        <button
+                            type="button"
+                            onClick={override}
+                            className="border-b border-textSecondary/40 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent hover:text-textPrimary"
+                            title={`Half the value. ${STANDS_PER_RUN - stands} left this run.`}
+                        >
+                            I don't care, I'm right <span className="text-textSecondary/50">· ½</span>
+                        </button>
+                    )}
+                </div>
             </div>
         </div>
         );
