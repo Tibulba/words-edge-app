@@ -9,7 +9,8 @@ import Account, { useUser } from './screens/Account';
 import Leaderboard from './screens/Leaderboard';
 import Duel from './components/Duel';
 import { unlock, soundOn, setSoundOn, play } from './lib/sfx';
-import { startMusic, stopMusic, duckMusic } from './lib/music';
+import { startMusic, stopMusic, preloadMusic } from './lib/music';
+import { startScore, stopScore, setIntensity } from './lib/score';
 import { FrameContext } from './components/Frame';
 import GateEye from './components/GateEye';
 import Sage, { isSageAdmin } from './screens/Sage';
@@ -25,6 +26,16 @@ import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 const Btn = ({ children, primary = false, ...p }) => (
     <button type="button" {...p} className={`monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] ${primary ? 'is-primary' : ''} ${p.className || ''}`}>{children}</button>
 );
+// The title screen's chant or the game's score, never both.
+const GAME = new Set(['play', 'fools', 'duel']);
+// Nothing plays until the player presses Enter on the gate: no autoplay on load,
+// and a stray click anywhere else starts nothing.
+let gateOpen = false;
+function playFor(screen) {
+    if (!gateOpen) return;
+    if (GAME.has(screen)) { stopMusic(1.5); setIntensity(0); startScore(); } else { stopScore(1.5); startMusic(); }
+}
+
 export default function App() {
     const [screen, setScreen] = useState('home'); // home | play | collection | board | account | about
     const user = useUser();
@@ -42,27 +53,27 @@ export default function App() {
     const footRef = (n) => { if (n) setBands((b) => (b.foot === n ? b : { ...b, foot: n })); };
     // a finished run goes to the board when someone is signed in
     const onRun = (r) => { if (user) submitBest(user, r.peak, r.cleared); };
+    const screenRef = useRef(screen);
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
     const [sound, setSound] = useState(soundOn);
     useEffect(() => {
         const onPop = () => setScreen('home');
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
-        // browsers keep audio locked until a gesture: the first tap or key opens
-        // it, and the room's music starts with it (after its own fade-in)
-        const onGesture = () => { unlock(); startMusic(); };
         // fetch and decode the track now, and start it if the browser lets us before a gesture
-        startMusic();
+        // fetch and decode the chant now, silently: Enter on the gate starts it at once
+        preloadMusic();
         // the lexicon (is this a word?) and what S.A.G.E. has learned, for the verdicts
         loadLexicon();
         syncSage();
-        const onVis = () => { if (document.hidden) stopMusic(0.4); else startMusic(); };
+        const onVis = () => { if (document.hidden) { stopMusic(0.4); stopScore(0.4); } else playFor(screenRef.current); };
         document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
-        window.addEventListener('pointerdown', onGesture, { passive: true }); window.addEventListener('keydown', onGesture);
-        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); document.removeEventListener('visibilitychange', onVis); };
+       
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); };
     }, []);
-    // the music sits under a run or a duel, and comes back up on the home screen
-    useEffect(() => { duckMusic(screen === 'play' || screen === 'fools' || screen === 'duel'); }, [screen]);
+    // the chant belongs to the title screen; a run, a Fool's run and a duel have their own score
+    screenRef.current = screen;
+    useEffect(() => { playFor(screen); }, [screen]);
     const home = () => setScreen('home');
 
     // Each screen carries its own way home, beside its title (or beside Points, in a run).
@@ -92,7 +103,7 @@ export default function App() {
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         !entered ? (
-        <Gate onEnter={() => { unlock(); startMusic(); setEntered(true); }} />
+        <Gate onEnter={() => { unlock(); gateOpen = true; playFor(screen); setEntered(true); }} />
         ) : (
         <div className="we-shell we-shell--title">
             {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}
@@ -162,7 +173,7 @@ export default function App() {
                     </button>
                 )}
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">About the game</button>
-                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) startMusic(); else stopMusic(); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
+                <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) playFor(screen); else { stopMusic(); stopScore(); } }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
                 </button>
                 {isSageAdmin(user) && (

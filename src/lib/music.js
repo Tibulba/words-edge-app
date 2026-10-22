@@ -59,12 +59,13 @@ function schedule(ctx, at) {
 }
 
 /*
- * Call it on load and again on the first gesture. On load it fetches and
- * decodes the track straight away (that works while the context is still
- * locked) and tries to start; browsers allow that once the player has
- * interacted with the site before, otherwise it begins the instant the first
- * tap or key unlocks the context, with nothing left to wait for.
+ * Start the chant. Only the gate calls this the first time (Enter, the button
+ * or the key): that one press is the gesture browsers need, and it is the
+ * moment the room is meant to begin, the same for every player.
  */
+/* Fetch and decode the track now, without playing it, so Enter on the gate starts it at once. */
+export function preloadMusic() { const g = audioGraph(); if (g) load(g.ctx); }
+
 export async function startMusic() {
     if (!soundOn() || playing || starting) return;
     const g = audioGraph();

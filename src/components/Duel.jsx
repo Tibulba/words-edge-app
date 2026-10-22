@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Back, Hint } from './Nav';
 import { TopBand, FootBand } from './Frame';
+import { setIntensity } from '../lib/score';
 import { play } from '../lib/sfx';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
@@ -322,6 +323,9 @@ export default function Duel({ onExit }) {
         setShake(true); const id = setTimeout(() => setShake(false), 500); return () => clearTimeout(id);
     }, [verdictKey]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { if (view?.phase === 'answer') inputRef.current?.focus(); }, [view?.phase, view?.round]);
+    // the score climbs with the match: the rounds, and every shield that has fallen on either side
+    const fallen = view ? Object.values(view.players).reduce((n, pl) => n + (pl.broken?.length || 0), 0) : 0;
+    useEffect(() => { setIntensity(stage === 'match' ? Math.min(1, (view?.round || 0) / 14 + fallen * 0.13) : stage === 'over' ? 0.12 : 0); }, [stage, view?.round, fallen]);
 
     // ── screens ─────────────────────────────────────────────────────────
     const title = (t, className = '') => <h2 className={`font-heading text-2xl font-bold tracking-tight ${className}`}>{t}</h2>;

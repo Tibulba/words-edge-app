@@ -1,0 +1,176 @@
+import { audioGraph, soundOn } from './sfx';
+
+/*
+ * The score for a run (and a duel): an occult soundtrack made in the browser
+ * that grows with the player. Six layers share one bus; `setIntensity(x)`,
+ * 0 to 1, brings them in one after another, and the tempo of the ritual rises
+ * with it - a still room at the first card, a rite in full cry by the third
+ * rule.
+ *
+ *   0  the drone     low detuned saws and a sub, a slow filter breathing (always)
+ *   1  the heart     a double thump on every beat
+ *   2  the bell      a far-off toll every two bars, walking a dark scale
+ *   3  the drums     a ritual tom pattern on the eighths
+ *   4  the choir     a diminished chord through vowel formants, swelling
+ *   5  the tension   two high tones a semitone apart, trembling
+ *
+ * The title screen keeps its chant (music.js); the two never play together.
+ * Both obey the Sound toggle through the shared master bus.
+ */
+const LEVEL = 0.9;
+const THRESH = [0, 0.1, 0.28, 0.48, 0.66, 0.84];
+const PEAK = [0.5, 0.85, 0.45, 0.6, 0.3, 0.16];
+const BELL = [110, 116.54, 103.83, 98, 110, 130.81, 116.54, 82.41];
+
+let run = null;      // the playing score: { ctx, bus, layers, nodes, timer, next, step }
+let intensity = 0;
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+function level(i, x) {
+    if (x < THRESH[i]) return 0;
+    return PEAK[i] * Math.min(1, (x - THRESH[i]) / 0.14 + 0.35);
+}
+
+function noiseBuffer(ctx) {
+    const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+}
+
+// a struck sound: one oscillator into an envelope, into a layer
+function strike(ctx, to, t, { type = 'sine', f, sweep = null, a = 0.004, d = 0.4, peak = 1, detune = 0 }) {
+    const o = ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = detune;
+    if (sweep) o.frequency.exponentialRampToValueAtTime(sweep, t + d);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+    o.connect(g); g.connect(to);
+    o.start(t); o.stop(t + a + d + 0.05);
+}
+
+function build(ctx, master) {
+    const bus = ctx.createGain();
+    bus.gain.value = 0;
+    bus.connect(master);
+    const layers = THRESH.map(() => { const g = ctx.createGain(); g.gain.value = 0; g.connect(bus); return g; });
+    const nodes = [];
+    const keep = (n) => { nodes.push(n); return n; };
+
+    // 0 - the drone
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.Q.value = 3; lp.connect(layers[0]);
+    for (const [type, f, det, g] of [['sawtooth', 55, -7, 0.18], ['sawtooth', 55, 6, 0.18], ['sine', 82.41, 0, 0.25], ['sine', 27.5, 0, 0.5]]) {
+        const o = keep(ctx.createOscillator()); o.type = type; o.frequency.value = f; o.detune.value = det;
+        const og = ctx.createGain(); og.gain.value = g; o.connect(og); og.connect(lp);
+    }
+    const breath = keep(ctx.createOscillator()); breath.frequency.value = 0.06;
+    const depth = ctx.createGain(); depth.gain.value = 140; breath.connect(depth); depth.connect(lp.frequency);
+
+    // 4 - the choir: A, C, Eb, A through two vowel formants, a slow swell
+    const formA = ctx.createBiquadFilter(); formA.type = 'bandpass'; formA.frequency.value = 720; formA.Q.value = 7;
+    const formB = ctx.createBiquadFilter(); formB.type = 'bandpass'; formB.frequency.value = 1150; formB.Q.value = 8;
+    const swell = ctx.createGain(); swell.gain.value = 0.7;
+    formA.connect(swell); formB.connect(swell); swell.connect(layers[4]);
+    for (const f of [110, 130.81, 155.56, 220]) {
+        for (const det of [-11, 9]) {
+            const o = keep(ctx.createOscillator()); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+            const og = ctx.createGain(); og.gain.value = 0.07; o.connect(og); og.connect(formA); og.connect(formB);
+        }
+    }
+    const swellLfo = keep(ctx.createOscillator()); swellLfo.frequency.value = 0.11;
+    const swellDepth = ctx.createGain(); swellDepth.gain.value = 0.3; swellLfo.connect(swellDepth); swellDepth.connect(swell.gain);
+
+    // 5 - the tension: a semitone apart, high, trembling
+    const trem = ctx.createGain(); trem.gain.value = 0.5; trem.connect(layers[5]);
+    for (const f of [880, 932.33]) { const o = keep(ctx.createOscillator()); o.frequency.value = f; o.connect(trem); }
+    const tremLfo = keep(ctx.createOscillator()); tremLfo.frequency.value = 6.5;
+    const tremDepth = ctx.createGain(); tremDepth.gain.value = 0.45; tremLfo.connect(tremDepth); tremDepth.connect(trem.gain);
+
+    nodes.forEach((n) => n.start());
+    return { ctx, bus, layers, nodes, noise: noiseBuffer(ctx), timer: 0, next: ctx.currentTime + 0.1, step: 0 };
+}
+
+// one eighth note of the ritual
+function eighth(s, t) {
+    const { ctx, layers } = s;
+    const x = intensity;
+    const step = s.step % 16;
+    // 1 - the heart: lub-dub on each beat
+    if (x >= THRESH[1] && step % 2 === 0) {
+        strike(ctx, layers[1], t, { f: 58, sweep: 34, d: 0.22, peak: 0.9 });
+        strike(ctx, layers[1], t + 0.17, { f: 52, sweep: 32, d: 0.2, peak: 0.55 });
+    }
+    // 2 - the bell: every two bars, a dark walk
+    if (x >= THRESH[2] && step === 0) {
+        const f = BELL[(s.step / 16 | 0) % BELL.length];
+        for (const [r, det, pk, d] of [[0.5, 0, 0.5, 3], [1, 4, 0.35, 2.4], [1.2, -11, 0.2, 1.8], [1.5, 7, 0.12, 1.4], [2, -16, 0.07, 1], [2.67, 13, 0.035, 0.6]]) {
+            strike(ctx, layers[2], t, { f: f * r, detune: det, d, peak: pk });
+        }
+    }
+    // 3 - the drums: a tom pattern, busier as it climbs; a rim tick on the offbeats
+    if (x >= THRESH[3]) {
+        const pattern = x > 0.75 ? [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 1] : [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0];
+        if (pattern[step]) strike(ctx, layers[3], t, { f: step % 4 === 0 ? 92 : 118, sweep: step % 4 === 0 ? 50 : 70, d: 0.28, peak: step % 4 === 0 ? 0.9 : 0.55 });
+        if (step % 2 === 1) {
+            const n = ctx.createBufferSource(); n.buffer = s.noise;
+            const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 4;
+            const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.18 * x, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+            n.connect(bp); bp.connect(g); g.connect(layers[3]); n.start(t); n.stop(t + 0.07);
+        }
+    }
+    s.step += 1;
+}
+
+function tick() {
+    const s = run;
+    if (!s) return;
+    const bpm = 56 + 44 * intensity;            // the rite quickens
+    const dt = 60 / bpm / 2;                    // an eighth
+    while (s.next < s.ctx.currentTime + 0.25) { eighth(s, s.next); s.next += dt; }
+}
+
+/* Start the score (after the gate; silent if sound is off or locked). */
+let starting = false;
+export async function startScore() {
+    if (run || starting || !soundOn()) return;
+    const g = audioGraph();
+    if (!g) return;
+    starting = true;
+    // resume is asynchronous: wait for it rather than bail while it is pending
+    if (g.ctx.state !== 'running') { try { await g.ctx.resume(); } catch { /* locked until a gesture */ } }
+    starting = false;
+    if (run || !soundOn() || g.ctx.state !== 'running') return;
+    run = build(g.ctx, g.master);
+    const now = g.ctx.currentTime;
+    run.bus.gain.setValueAtTime(0, now);
+    run.bus.gain.linearRampToValueAtTime(LEVEL, now + 2.5);
+    run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
+    run.timer = setInterval(tick, 60);
+    tick();
+}
+
+/* Fade the score out and tear it down. */
+export function stopScore(fade = 1.5) {
+    const s = run;
+    if (!s) return;
+    run = null;
+    clearInterval(s.timer);
+    const t = s.ctx.currentTime;
+    s.bus.gain.cancelScheduledValues(t);
+    s.bus.gain.setValueAtTime(s.bus.gain.value, t);
+    s.bus.gain.linearRampToValueAtTime(0, t + fade);
+    setTimeout(() => { s.nodes.forEach((n) => { try { n.stop(); } catch { /* already */ } }); s.bus.disconnect(); }, (fade + 0.2) * 1000);
+}
+
+/* How far the player has come, 0 to 1: the layers follow over a second or two. */
+export function setIntensity(x) {
+    intensity = clamp01(x);
+    if (!run) return;
+    const t = run.ctx.currentTime;
+    run.layers.forEach((l, i) => l.gain.setTargetAtTime(level(i, intensity), t, 1.2));
+}
+
+export const scorePlaying = () => !!run;
+export const scoreIntensity = () => intensity;

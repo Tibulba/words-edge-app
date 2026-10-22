@@ -7,6 +7,7 @@ import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
 import { stand, STANDS_PER_RUN } from '../game/sage';
+import { setIntensity } from '../lib/score';
 import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -158,6 +159,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         }, tickMsFor(card.multiplier, cleared));
         return () => clearInterval(id);
     }, [phase, card, cleared]);
+
+    // The score grows with the run: cards cleared, the multiplier tier, and a lift while bleeding.
+    useEffect(() => {
+        if (phase !== 'playing') { setIntensity(phase === 'over' ? 0.12 : 0); return; }
+        const m = card?.multiplier ?? 1;
+        const floor = m >= 25 ? 0.84 : m >= 5 ? 0.5 : 0;
+        setIntensity(Math.max(cleared / 22, floor) + (bleeding ? 0.08 : 0));
+    }, [phase, cleared, card, bleeding]);
 
     // The card on the table when the run ends, for the arcana triggers.
     const cardRef = useRef(null);
