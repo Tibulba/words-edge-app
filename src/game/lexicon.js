@@ -32,11 +32,11 @@ const squash = (w) => w.toLowerCase().replace(/[^a-z' ]/g, '').replace(/'/g, '')
 
 /* True if the word (or one of its spellings) is in the lexicon; a phrase counts if every word in it does. */
 export function isWord(raw) {
-    if (blocked(raw)) return false; // never a word here, loaded or not
     if (!words) return true; // not loaded yet: benefit of the doubt
     const w = squash(raw);
     if (!w) return false;
-    const one = (x) => words.has(x) || variants(x).some((v) => words.has(v)) || (x.endsWith('s') && words.has(x.slice(0, -1))) || (x.endsWith('es') && words.has(x.slice(0, -2)));
+    // a word on the flagged list is still a word: it exists, and the game says so
+    const one = (x) => blocked(x) || words.has(x) || variants(x).some((v) => words.has(v)) || (x.endsWith('s') && words.has(x.slice(0, -1))) || (x.endsWith('es') && words.has(x.slice(0, -2)));
     if (!w.includes(' ')) return one(w);
     return w.split(' ').every((p) => !p || one(p));
 }

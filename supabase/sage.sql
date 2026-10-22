@@ -8,7 +8,7 @@
 -- sage_tally    the review screen: every pair with the number of different
 --               devices and of stands behind it, and its status.
 -- sage_accepted what the game fetches at start-up: approved by hand, or
---               ENOUGH (15) different devices and not rejected.
+--               ENOUGH (15) different devices, not rejected and not flagged.
 
 create table if not exists public.sage_stands (
     id          bigint generated always as identity primary key,
@@ -16,6 +16,7 @@ create table if not exists public.sage_stands (
     label       text,
     word        text not null,
     device      text not null,
+    flagged     boolean not null default false,   -- on the game flagged list: never auto-accepted
     created_at  timestamptz not null default now()
 );
 create index if not exists sage_stands_pair on public.sage_stands (prompt, word);
@@ -34,6 +35,7 @@ select s.prompt,
        s.word,
        count(distinct s.device)     as devices,
        count(*)                     as stands,
+       bool_or(s.flagged)           as flagged,
        min(s.created_at)            as first_seen,
        max(s.created_at)            as last_seen,
        coalesce(r.status, 'pending') as status
@@ -45,7 +47,7 @@ create or replace view public.sage_accepted as
 select prompt, word
 from public.sage_tally
 where status = 'approved'
-   or (status = 'pending' and devices >= 15);
+   or (status = 'pending' and devices >= 15 and not flagged);
 
 -- Row security: the anon key may add a stand and read the two views; only
 -- the admin (set the email below) may read the raw stands or write reviews.

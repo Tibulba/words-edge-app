@@ -67,7 +67,8 @@ export default function Sage({ user, onBack }) {
                                     <div className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                                         {r.label || r.prompt} · {r.devices} {r.devices === 1 ? 'device' : 'devices'} · {r.stands} {r.stands === 1 ? 'stand' : 'stands'}
                                         {r.status !== 'pending' && <span className={r.status === 'approved' ? ' text-accent' : ' text-textSecondary/60'}> · {r.status}</span>}
-                                        {r.status === 'pending' && r.devices >= ENOUGH && <span className="text-accent"> · accepted at {ENOUGH}</span>}
+                                        {r.flagged && <span className="text-accent"> · flagged, needs you</span>}
+                                        {r.status === 'pending' && !r.flagged && r.devices >= ENOUGH && <span className="text-accent"> · accepted at {ENOUGH}</span>}
                                     </div>
                                 </div>
                                 {r.status !== 'approved' && <button type="button" onClick={() => decide(r, 'approved')} className="border border-surfaceLight px-3 py-2 font-data text-[11px] uppercase tracking-[0.12em] text-accent hover:border-accent/50">Approve</button>}

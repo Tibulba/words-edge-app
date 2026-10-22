@@ -48,18 +48,20 @@ export function learned(promptVal, word) {
 /* The player stands by a word for a prompt. Kept here; sent to the cloud as one voice. */
 export function stand(promptVal, promptLabel, word) {
     const w = norm(word);
-    if (!w || blocked(w)) return; // the game does not learn slurs, however many stand by them
+    if (!w) return;
     const list = mine[promptVal] || [];
     if (!list.includes(w)) { mine = { ...mine, [promptVal]: [...list, w] }; write(mine); }
     if (hasCloud) {
-        supabase.from('sage_stands').insert({ prompt: promptVal, label: promptLabel, word: w, device: deviceId() }).then(() => {}, () => {});
+        // a word on the flagged list is recorded like any other, but marked: it
+        // never becomes everyone's on its own, only if Tiberiu approves it by hand
+        supabase.from('sage_stands').insert({ prompt: promptVal, label: promptLabel, word: w, device: deviceId(), flagged: blocked(w) }).then(() => {}, () => {});
     }
 }
 
 /* All the pairs this device has stood by. */
 export const myStands = () => Object.entries(mine).flatMap(([p, ws]) => ws.map((w) => ({ prompt: p, word: w })));
 
-/* Fetch what the cloud has accepted (approved by hand, or ENOUGH devices and not rejected). Quiet on failure. */
+/* Fetch what the cloud has accepted (approved by hand, or ENOUGH devices, not rejected and not flagged). Quiet on failure. */
 export async function syncSage() {
     if (!hasCloud) return;
     try {
@@ -78,7 +80,7 @@ export async function syncSage() {
 /* The tally: every pair with how many devices and stands are behind it, and its status. Newest first. */
 export async function sageTally({ status = 'pending', limit = 200 } = {}) {
     if (!hasCloud) return [];
-    let q = supabase.from('sage_tally').select('prompt, label, word, devices, stands, first_seen, last_seen, status').order('devices', { ascending: false }).order('last_seen', { ascending: false }).limit(limit);
+    let q = supabase.from('sage_tally').select('prompt, label, word, devices, stands, flagged, first_seen, last_seen, status').order('devices', { ascending: false }).order('last_seen', { ascending: false }).limit(limit);
     if (status !== 'all') q = q.eq('status', status);
     const { data, error } = await q;
     return error ? [] : data;
