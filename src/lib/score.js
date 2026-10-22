@@ -146,9 +146,38 @@ const FOOL_BASS = [[45, [57, 60, 64]], [40, [56, 59, 64]], [45, [57, 60, 64]], [
 const FOOL_STARTS = (() => { let at = 0; return FOOL_TUNE.map(([m, d]) => { const s = { at, m, d }; at += d; return s; }); })();
 const FOOL_LOOP = 48; // eighths
 
-function buildFools(ctx, master) {
+// The tune never changes, so it is rendered once, offline, into a buffer and
+// looped by the audio thread itself: nothing on the page (a re-render, the
+// crystal ball, a busy moment) can make it stumble. The bars that ring past
+// the end of the loop are folded back onto its start, so the seam is seamless.
+let foolBuffer = null;
+async function renderFools(sampleRate) {
+    if (foolBuffer) return foolBuffer;
+    const dt = 60 / FOOL_BPM / 2;
+    const loop = FOOL_LOOP * dt, tail = 1;
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OC(2, Math.ceil((loop + tail) * sampleRate), sampleRate);
+    const bus = oc.createGain(); bus.gain.value = 1; bus.connect(oc.destination);
+    const s = { ctx: oc, bus, step: 0 };
+    for (let i = 0; i < FOOL_LOOP; i++) foolEighth(s, 0.001 + i * dt);
+    const out = await oc.startRendering();
+    const len = Math.round(loop * sampleRate);
+    const buf = new AudioBuffer({ numberOfChannels: 2, length: len, sampleRate });
+    for (let ch = 0; ch < 2; ch++) {
+        const src = out.getChannelData(ch), dst = buf.getChannelData(ch);
+        dst.set(src.subarray(0, len));
+        for (let i = len; i < src.length; i++) dst[i - len] += src[i]; // the tail, folded onto the start
+    }
+    foolBuffer = buf;
+    return buf;
+}
+
+async function buildFools(ctx, master) {
+    const buf = await renderFools(ctx.sampleRate);
     const bus = ctx.createGain(); bus.gain.value = 0; bus.connect(master);
-    return { mode: 'fools', ctx, bus, layers: [], nodes: [], noise: noiseBuffer(ctx), timer: 0, next: ctx.currentTime + 0.1, step: 0 };
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(bus);
+    src.start(ctx.currentTime + 0.05);
+    return { mode: 'fools', ctx, bus, layers: [], nodes: [src], timer: 0 };
 }
 
 function kazoo(ctx, to, t, f, dur) {
@@ -187,38 +216,54 @@ function foolEighth(s, t) {
     s.step += 1;
 }
 
+// The rite is scheduled a second and more ahead of the audio clock, so the page
+// can be busy for most of a second without the music noticing. If it falls
+// behind anyway (a hidden tab, a long stall), it skips the beats it missed
+// rather than firing them all at once - a late burst is what sounds like choking.
+const LOOKAHEAD = 1.2;
 function tick() {
     const s = run;
-    if (!s) return;
-    const fools = s.mode === 'fools';
-    const bpm = fools ? FOOL_BPM : 56 + 44 * intensity; // the rite quickens; the fool keeps his pace
-    const dt = 60 / bpm / 2;                            // an eighth
-    while (s.next < s.ctx.currentTime + 0.25) { (fools ? foolEighth : eighth)(s, s.next); s.next += dt; }
+    if (!s || s.mode !== 'rite') return;
+    const bpm = 56 + 44 * intensity;            // the rite quickens
+    const dt = 60 / bpm / 2;                    // an eighth
+    const now = s.ctx.currentTime;
+    if (s.next < now) { const missed = Math.ceil((now - s.next) / dt); s.next += missed * dt; s.step += missed; }
+    while (s.next < now + LOOKAHEAD) { eighth(s, s.next); s.next += dt; }
 }
 
 /* Start the score (after the gate; silent if sound is off or locked). `mode` is 'rite' (a run, a duel) or 'fools'. */
 let starting = false;
+let want = null; // the score the page asked for last; a stop clears it
 export async function startScore(mode = 'rite') {
     if (run && run.mode !== mode) stopScore(0.8);
+    want = mode;
     if (run || starting || !soundOn()) return;
     const g = audioGraph();
     if (!g) return;
     starting = true;
     // resume is asynchronous: wait for it rather than bail while it is pending
-    if (g.ctx.state !== 'running') { try { await g.ctx.resume(); } catch { /* locked until a gesture */ } }
+    if (g.ctx.state !== 'running') { try { await Promise.race([g.ctx.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* locked until a gesture */ } }
     starting = false;
     if (run || !soundOn() || g.ctx.state !== 'running') return;
-    run = mode === 'fools' ? buildFools(g.ctx, g.master) : { mode: 'rite', ...build(g.ctx, g.master) };
+    if (mode === 'fools') {
+        starting = true;
+        const built = await buildFools(g.ctx, g.master);
+        starting = false;
+        if (run || !soundOn() || want !== 'fools') { built.nodes.forEach((x) => x.stop()); built.bus.disconnect(); return; }
+        run = built;
+    } else {
+        run = { mode: 'rite', ...build(g.ctx, g.master) };
+    }
     const now = g.ctx.currentTime;
     run.bus.gain.setValueAtTime(0, now);
-    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 0.75 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
+    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 1.5 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
     run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
-    run.timer = setInterval(tick, 60);
-    tick();
+    if (run.mode === 'rite') { run.timer = setInterval(tick, 100); tick(); }
 }
 
 /* Fade the score out and tear it down. */
 export function stopScore(fade = 1.5) {
+    want = null;
     const s = run;
     if (!s) return;
     run = null;

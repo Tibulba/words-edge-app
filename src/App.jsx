@@ -30,7 +30,10 @@ const Btn = ({ children, primary = false, ...p }) => (
 const GAME = new Set(['play', 'fools', 'duel']);
 // Nothing plays until the player presses Enter on the gate: no autoplay on load,
 // and a stray click anywhere else starts nothing.
-let gateOpen = false;
+// Once a player has passed the gate it is not shown again (we:entered).
+const ENTERED_KEY = 'we:entered';
+const wasEntered = () => { try { return localStorage.getItem(ENTERED_KEY) === '1'; } catch { return false; } };
+let gateOpen = wasEntered();
 function playFor(screen) {
     if (!gateOpen) return;
     if (GAME.has(screen)) { stopMusic(1.5); setIntensity(0); startScore(screen === 'fools' ? 'fools' : 'rite'); } else { stopScore(1.5); startMusic(); }
@@ -48,7 +51,7 @@ export default function App() {
     const [bands, setBands] = useState({ top: null, foot: null });
     // the gate: one tap (or key) to enter, which is the gesture the browser
     // needs before it lets the room's sound begin; the title then reveals
-    const [entered, setEntered] = useState(false);
+    const [entered, setEntered] = useState(wasEntered);
     const topRef = (n) => { if (n) setBands((b) => (b.top === n ? b : { ...b, top: n })); };
     const footRef = (n) => { if (n) setBands((b) => (b.foot === n ? b : { ...b, foot: n })); };
     // a finished run goes to the board when someone is signed in
@@ -62,6 +65,15 @@ export default function App() {
         // fetch and decode the track now, and start it if the browser lets us before a gesture
         // fetch and decode the chant now, silently: Enter on the gate starts it at once
         preloadMusic();
+        // A returning player skips the gate. Browsers that trust the site let the
+        // chant start at once; the rest need one gesture, so the first tap or key
+        // starts it (only for players who have been through the gate before).
+        let onFirst = null;
+        if (gateOpen) {
+            playFor(screenRef.current);
+            onFirst = () => { unlock(); playFor(screenRef.current); window.removeEventListener('pointerdown', onFirst); window.removeEventListener('keydown', onFirst); };
+            window.addEventListener('pointerdown', onFirst, { passive: true }); window.addEventListener('keydown', onFirst);
+        }
         // the lexicon (is this a word?) and what S.A.G.E. has learned, for the verdicts
         loadLexicon();
         syncSage();
@@ -69,7 +81,7 @@ export default function App() {
         document.addEventListener('visibilitychange', onVis);
         window.addEventListener('popstate', onPop); window.addEventListener('keydown', onKey);
        
-        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); };
+        return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); if (onFirst) { window.removeEventListener('pointerdown', onFirst); window.removeEventListener('keydown', onFirst); } };
     }, []);
     // the chant belongs to the title screen; a run, a Fool's run and a duel have their own score
     screenRef.current = screen;
@@ -103,7 +115,7 @@ export default function App() {
     const played = h.runs > 0; // the first run unlocks the rest of the home screen
     return (
         !entered ? (
-        <Gate onEnter={() => { unlock(); gateOpen = true; playFor(screen); setEntered(true); }} />
+        <Gate onEnter={() => { unlock(); gateOpen = true; try { localStorage.setItem(ENTERED_KEY, '1'); } catch { /* private */ } playFor(screen); setEntered(true); }} />
         ) : (
         <div className="we-shell we-shell--title">
             {/* the title screen keeps the same bands, empty, so the frame is the same everywhere */}

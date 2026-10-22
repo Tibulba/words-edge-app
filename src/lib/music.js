@@ -75,7 +75,7 @@ export async function startMusic() {
     try {
         const b = await load(ctx);
         // resume is asynchronous: wait for it rather than bail while it is pending
-        if (ctx.state !== 'running') { try { await ctx.resume(); } catch { /* locked until a gesture */ } }
+        if (ctx.state !== 'running') { try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* locked until a gesture */ } }
         if (!b || playing || !soundOn() || ctx.state !== 'running') return;
         begin(ctx, master);
     } finally { starting = false; }
