@@ -161,7 +161,7 @@ export default function App() {
                         {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}
                     </button>
                 )}
-                <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Free. No ads. About the game</button>
+                <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">About the game</button>
                 <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) startMusic(); else stopMusic(); }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
                 </button>
