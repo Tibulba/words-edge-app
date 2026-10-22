@@ -11099,7 +11099,6 @@ bassus
 basswood
 bast
 basta
-bastard
 bastardise
 bastardism
 bastardize
@@ -14135,7 +14134,6 @@ bitanhol
 bitanholl
 bitartrate
 bitbrace
-bitch
 bite
 bitemporal
 biter
@@ -21987,12 +21985,10 @@ ching
 chingma
 chinik
 chinin
-chink
 chinkara
 chinker
 chinking
 chinkle
-chinks
 chinky
 chinless
 chinnam
@@ -24087,7 +24083,6 @@ cochlidiid
 cocillana
 cocircular
 cocitizen
-cock
 cockade
 cockaded
 cockal
@@ -26233,7 +26228,6 @@ cooly
 coom
 coomb
 coomy
-coon
 cooncan
 coonily
 cooniness
@@ -32837,7 +32831,6 @@ dichromism
 dichronous
 dichroous
 dicing
-dick
 dickcissel
 dickens
 dicker
@@ -36464,7 +36457,6 @@ dygogramme
 dying
 dyingly
 dyingness
-dyke
 dykehopper
 dyker
 dykereeve
@@ -42077,7 +42069,6 @@ faeryland
 faff
 faffle
 faffy
-fag
 fagaceous
 fagald
 fage
@@ -50120,7 +50111,6 @@ googol
 googoll
 googolplex
 googul
-gook
 gool
 goolah
 gools
@@ -61362,7 +61352,6 @@ jiggumbob
 jiggy
 jiglike
 jigman
-jihad
 jikungu
 jillet
 jillflirt
@@ -62655,7 +62644,6 @@ kieye
 kikar
 kikawaeo
 kikaweo
-kike
 kiki
 kiku
 kikuel
@@ -75575,7 +75563,6 @@ negotiator
 negotiatour
 negrillo
 negrine
-negro
 negrodom
 negrohead
 negrohood
@@ -76202,7 +76189,6 @@ niggard
 niggardise
 niggardize
 niggardly
-nigger
 niggerdom
 niggerfish
 niggerhead
@@ -87747,7 +87733,6 @@ piker
 pikestaff
 piketail
 piketaill
-pikey
 piki
 piking
 pikle
@@ -92615,7 +92600,6 @@ priceite
 priceless
 pricer
 prich
-prick
 prickant
 pricked
 pricker
@@ -92634,7 +92618,6 @@ pricklouse
 prickly
 prickmadam
 prickproof
-pricks
 prickseam
 prickshot
 prickspur
@@ -94905,7 +94888,6 @@ puss
 pusscat
 pussley
 pusslike
-pussy
 pussycat
 pussyfoot
 pussyte
@@ -96629,7 +96611,6 @@ rapaceus
 rapacious
 rapacity
 rapakivi
-rape
 rapeful
 raper
 rapeseed
@@ -96652,7 +96633,6 @@ rapine
 rapiner
 raping
 rapinic
-rapist
 raploch
 rappage
 rapparee
@@ -100122,11 +100102,9 @@ retame
 retan
 retanner
 retape
-retard
 retardance
 retardant
 retardate
-retarded
 retardence
 retardense
 retardent
@@ -109793,7 +109771,6 @@ slad
 sladang
 slade
 slae
-slag
 slaggable
 slagger
 slagging
@@ -110355,7 +110332,6 @@ slusher
 slushily
 slushiness
 slushy
-slut
 slutch
 slutchy
 sluther
@@ -112245,7 +112221,6 @@ spasmodism
 spasmodist
 spasmotin
 spasmous
-spastic
 spasticity
 spat
 spatangoid
@@ -126862,7 +126837,6 @@ twant
 twarly
 twas
 twasome
-twat
 twatchel
 twattle
 twattler
@@ -139991,7 +139965,6 @@ westy
 wesuck
 wet
 weta
-wetback
 wetbird
 wetched
 wetchet
@@ -140591,7 +140564,6 @@ whop
 whopper
 whopping
 whorage
-whore
 whoredom
 whorelike
 whoreship
@@ -141592,9 +141564,7 @@ woosh
 wootz
 woozle
 woozy
-wop
 woppish
-wops
 worble
 worcester
 worcestre
