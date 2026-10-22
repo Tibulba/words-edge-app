@@ -61,7 +61,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [overridable, setOverridable] = useState(false);
     const [suggestion, setSuggestion] = useState(null); // "did you mean ...?"
     const [stands, setStands] = useState(0);            // times this run has stood by a word
-    const [hint, setHint] = useState('');
+    const [hint, setHint] = useState(null);
     const [hintUsed, setHintUsed] = useState(false);
     const [shake, setShake] = useState(false);
     const [options, setOptions] = useState([]); // Fool's mode: the four words on offer
@@ -101,7 +101,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setMessage('');
         setSuggestion(null);
         setOverridable(false);
-        setHint('');
+        setHint(null);
         setHintUsed(false);
         dealtAt.current = performance.now();
     }, [fools]);
@@ -275,7 +275,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             const wrong = options.filter((o) => !o.ok && !struck.includes(o.word)).map((o) => o.word);
             setStruck((s0) => [...s0, ...wrong.slice(0, 2)]);
         } else {
-            setHint(hintFor(card.target));
+            setHint(hintFor(card.target, card));
         }
         setValue((v) => Math.max(1, Math.floor(v / 2)));
     };
@@ -461,7 +461,19 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             )}
 
             {hint && (
-                <div className="mt-3 text-center font-data text-lg tracking-[0.18em] text-accent">{hint}</div>
+                // the answer as tiles: its length at a glance, a few letters in place
+                <div className="glitch-in mt-4 flex flex-col items-center gap-2" aria-label={`Hint: ${hint.map((part) => part.map((t) => (t.shown ? t.ch : 'blank')).join(' ')).join(', ')}`}>
+                    <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+                        {hint.map((part, n) => (
+                            <div key={n} className="flex gap-1">
+                                {part.map((t, i) => (
+                                    <span key={i} className={`flex h-9 w-7 items-center justify-center border font-data text-[15px] ${t.shown ? 'border-accent/60 text-accent' : 'border-surfaceLight text-transparent'}`}>{t.shown ? t.ch : '·'}</span>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                    <span className="font-data text-[10px] uppercase tracking-[0.2em] text-textSecondary">{hint.reduce((n, part) => n + part.length, 0)} letters</span>
+                </div>
             )}
 
             <div className="mt-4 flex gap-2">

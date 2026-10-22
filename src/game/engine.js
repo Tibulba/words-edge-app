@@ -673,13 +673,32 @@ export function optionsFor(card, rng, n = 4) {
 }
 
 // Reveals the first half of the word, spaces and hyphens kept as landmarks.
-export function hintFor(word) {
-    const chars = word.split('');
-    const letterIdx = chars.map((c, i) => (c === ' ' || c === '-' ? -1 : i)).filter((i) => i >= 0);
-    const revealed = new Set(letterIdx.slice(0, Math.max(1, Math.round(letterIdx.length / 2))));
-    return chars
-        .map((c, i) => (c === ' ' || c === '-' ? c : revealed.has(i) ? c.toUpperCase() : '_'))
-        .join(' ');
+// The hint: the answer as tiles, one per letter, so the length is plain to see.
+// The letter the card already gives sits in its place; of the rest, every other
+// one is shown, spread across the word - "mules" on a STARTS WITH M card reads
+// M _ L _ S - never the whole word, and never a bare prefix that says nothing.
+// Returns words of tiles: [[{ ch, shown }], ...].
+export function hintFor(word, card = null) {
+    const w = word.toLowerCase().trim();
+    const idx = [...w].map((c, i) => (/[a-z0-9]/.test(c) ? i : -1)).filter((i) => i >= 0);
+    const given = new Set();
+    if (card) {
+        const l = card.letter.toLowerCase();
+        if (card.rule.id === 'start') given.add(idx[0]);
+        else if (card.rule.id === 'end') given.add(idx[idx.length - 1]);
+        else { const at = w.indexOf(l); if (at >= 0) given.add(at); }
+    }
+    const rest = idx.filter((i) => !given.has(i));
+    const shown = new Set(given);
+    rest.forEach((i, k) => { if (k % 2 === 1) shown.add(i); });
+    // a short word with nothing given still gets one letter, and never all of them
+    if (shown.size === 0 && rest.length) shown.add(rest[Math.floor(rest.length / 2)]);
+    if (shown.size >= idx.length && rest.length) shown.delete(rest[rest.length - 1]);
+    return w.split(/\s+/).reduce((out, part, n, parts) => {
+        const start = parts.slice(0, n).join(' ').length + (n ? 1 : 0);
+        out.push([...part].map((ch, j) => ({ ch: ch.toUpperCase(), shown: shown.has(start + j) || !/[a-z0-9]/.test(ch) })));
+        return out;
+    }, []);
 }
 
 // Exposed for the dictionary-coverage check in the console; harmless otherwise.
