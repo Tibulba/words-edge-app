@@ -131,17 +131,17 @@ const SFX = {
         const g2 = env(c, t, { a: 0.001, d: 0.05, peak: 0.3 });
         start([noise(c, t, { to: g2, filter: 'bandpass', f: 900, q: 1.5 })], t, 0.07);
     },
-    // the Fool: the jester shakes his cap and boings; his tune is the background (score.js)
+    // the Fool: a quick shake of the jester's cap and a boing; his tune is the background (score.js)
     jingle(c, t) {
-        for (let i = 0; i < 8; i++) {
-            const at = t + i * 0.045 + (i % 3) * 0.01;
-            const f = [2349, 2794, 2637, 3136, 2489, 2960, 2349, 3322][i];
-            const g = env(c, at, { a: 0.002, d: 0.16, peak: 0.12 });
-            start([tone(c, at, { f, detune: (i * 17) % 30 - 15, to: g }), tone(c, at, { f: f * 1.51, to: g })], at, 0.2);
+        for (let i = 0; i < 5; i++) {
+            const at = t + i * 0.035;
+            const f = [2794, 2349, 3136, 2637, 3322][i];
+            const g = env(c, at, { a: 0.002, d: 0.1, peak: 0.12 });
+            start([tone(c, at, { f, detune: (i * 17) % 30 - 15, to: g }), tone(c, at, { f: f * 1.51, to: g })], at, 0.13);
         }
-        const at = t + 0.4;
-        const g = env(c, at, { a: 0.005, d: 0.35, peak: 0.3 });
-        start([tone(c, at, { f: 180, to: g, sweep: { f: 720, t: 0.12 } })], at, 0.4);
+        const at = t + 0.16;
+        const g = env(c, at, { a: 0.004, d: 0.18, peak: 0.3 });
+        start([tone(c, at, { f: 200, to: g, sweep: { f: 760, t: 0.08 } })], at, 0.22);
     },
     // the arcana: a card drawn through the air, a woosh that rises and is gone
     woosh(c, t) {
