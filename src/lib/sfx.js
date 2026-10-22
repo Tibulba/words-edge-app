@@ -131,19 +131,42 @@ const SFX = {
         const g2 = env(c, t, { a: 0.001, d: 0.05, peak: 0.3 });
         start([noise(c, t, { to: g2, filter: 'bandpass', f: 900, q: 1.5 })], t, 0.07);
     },
-    // the Fool: a shake of small bells on a cap, each one a little off the next,
-    // over a low note that says it is still this room
+    // the Fool: a jester shakes his cap, then a kazoo plays "shave and a haircut"
+    // in a crooked minor key, two bits answered by a drooping trombone and a boing
     jingle(c, t) {
-        const bells = [[2093, 0], [2637, 18], [2349, -22], [3136, 9], [2794, -14], [2093, 25]];
-        bells.forEach(([f, det], i) => {
-            const at = t + i * 0.07 + (i % 2) * 0.012;
-            const g = env(c, at, { a: 0.002, d: 0.22, peak: 0.07 });
-            start([tone(c, at, { f, detune: det, to: g }), tone(c, at, { f: f * 1.5, detune: -det, to: g })], at, 0.3);
-            const g2 = env(c, at, { a: 0.001, d: 0.02, peak: 0.12 });
-            start([noise(c, at, { to: g2, filter: 'highpass', f: 5000 })], at, 0.03);
-        });
-        const g3 = env(c, t, { a: 0.05, d: 0.7, peak: 0.3 });
-        start([tone(c, t, { f: 73, to: g3, sweep: { f: 69, t: 0.7 } })], t, 0.8);
+        // the cap: eight little bells, shaken unevenly
+        for (let i = 0; i < 8; i++) {
+            const at = t + i * 0.045 + (i % 3) * 0.01;
+            const f = [2349, 2794, 2637, 3136, 2489, 2960, 2349, 3322][i];
+            const g = env(c, at, { a: 0.002, d: 0.16, peak: 0.12 });
+            start([tone(c, at, { f, detune: (i * 17) % 30 - 15, to: g }), tone(c, at, { f: f * 1.51, to: g })], at, 0.2);
+        }
+        // the kazoo: a buzzing saw through a nasal band, with a wobble
+        const kazoo = (at, f, d) => {
+            const g = env(c, at, { a: 0.015, d, peak: 0.55 });
+            const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 2.2; bp.connect(g);
+            const o = tone(c, at, { type: 'sawtooth', f, to: bp });
+            const lfo = c.createOscillator(); lfo.frequency.value = 7;
+            const depth = c.createGain(); depth.gain.value = f * 0.025; lfo.connect(depth); depth.connect(o.frequency);
+            start([o, lfo], at, d + 0.05);
+        };
+        // shave and a hair-cut ... two bits, in A harmonic minor
+        const b = 0.1, t0 = t + 0.28;
+        [[0, 440, 0.16], [2, 329.63, 0.09], [3, 329.63, 0.09], [4, 349.23, 0.16], [6, 329.63, 0.22], [10, 415.3, 0.16], [12, 440, 0.28]]
+            .forEach(([step, f, d]) => kazoo(t0 + step * b, f, d));
+        // the droop: a trombone falls, wah-wah
+        const fall = t0 + 15 * b;
+        for (const [k, f0, f1] of [[0, 233, 220], [1, 220, 196], [2, 207, 147]]) {
+            const at = fall + k * 0.2;
+            const g = env(c, at, { a: 0.03, d: k === 2 ? 0.55 : 0.18, peak: 0.42 });
+            const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 6;
+            lp.frequency.setValueAtTime(300, at); lp.frequency.linearRampToValueAtTime(1400, at + 0.08); lp.frequency.linearRampToValueAtTime(400, at + 0.25); lp.connect(g);
+            start([tone(c, at, { type: 'sawtooth', f: f0, to: lp, sweep: { f: f1, t: k === 2 ? 0.55 : 0.18 } })], at, 0.7);
+        }
+        // and a boing to close the act
+        const at = fall + 0.95;
+        const g = env(c, at, { a: 0.005, d: 0.35, peak: 0.3 });
+        start([tone(c, at, { f: 180, to: g, sweep: { f: 720, t: 0.12 } })], at, 0.4);
     },
     // the arcana: a card drawn through the air, a woosh that rises and is gone
     woosh(c, t) {
