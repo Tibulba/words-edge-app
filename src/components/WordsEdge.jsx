@@ -332,7 +332,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 )}
                 {/* Only in the modal. /play already carries the wordmark as its
                     page title, and twice on one screen reads as a mistake. */}
-                {compact && <WordsEdgeLogo className="mx-auto h-auto w-[200px] max-w-full text-textPrimary" />}
+                {compact && <WordsEdgeLogo className="mx-auto h-auto w-[200px] max-w-full text-accent" />}
                 <h2 className={`font-heading font-bold tracking-tight ${compact ? 'mt-6 text-3xl' : 'text-5xl'}`}>
                     <span className="outline-text">Type fast.</span> Think faster.
                 </h2>
