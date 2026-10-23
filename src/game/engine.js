@@ -15,7 +15,7 @@ import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './m
 import { variants } from './spelling';
 import { isWord, lexiconReady } from './lexicon';
 import { learned } from './sage';
-import { notCore, moreCore, moreCoreTags } from './core';
+import { notCore, moreCore, moreCoreTags, famousCore } from './core';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -330,7 +330,8 @@ const TIER = {
     3: ['late_excuse', 'expensive', 'smelly', 'sticky', 'tech', 'scary', 'sleepy', 'wedding',
         'beach', 'toolbox', 'pizza', 'garden', 'winter', 'wallet', ...popTier3],
 };
-const tierOf = (p) => (TIER[1].includes(p.val) ? 1 : TIER[3].includes(p.val) ? 3 : 2);
+// knowledge categories are tier 2: at their everyday level they are household names
+const tierOf = (p) => (TIER[1].includes(p.val) ? 1 : KNOWLEDGE.has(p.val) ? 2 : TIER[3].includes(p.val) ? 3 : 2);
 
 // 0 -> 1 across [from, to], clamped.
 const ramp = (x, from, to) => Math.min(1, Math.max(0, (x - from) / (to - from)));
@@ -418,6 +419,7 @@ function pickPrompt(rng, list, recent) {
 // well-known words fit ALL its rules. "An animal, starts with D, no I" passes
 // (dog, duck, deer, donkey); a card only "dachshund" could answer never appears.
 const CORE_N = 45;
+const CORE_N_HARD = 120;      // the hard level reaches this far into a curated list
 const MIN_ANSWERS = 4;        // no extra rule, or one or two: a real choice of easy answers
 const MIN_ANSWERS_HARD = 3;   // three rules at once: still more than one way in
 const WARMUP_ANSWERS = 4;
@@ -425,20 +427,25 @@ const ROOMY = 2;              // a card this many answers above its floor is tak
 // Knowledge categories: fair to most players only with a gentle card. They need
 // more famous answers and take at most one extra rule (painters, composers,
 // scientists, gods, elements, code). They come only late (see drawStandardCard).
-const KNOWLEDGE = new Set(['Painters', 'Composers', 'Scientists', 'Gods', 'Elements', 'Programming', 'MartialArts', 'Airlines', 'Capitals', 'Languages', 'Currencies', 'Sciences', 'Metals', 'Gems', 'Composers', 'Books']);
+const KNOWLEDGE = new Set(Object.keys(famousCore)); // the categories with two levels (core.js)
 const MIN_ANSWERS_KNOWLEDGE = 5;
 const HARD_AT = 12000;          // points before a knowledge card may appear at all
 const coreCache = new Map();
-export function coreFor(prompt) {
-    if (coreCache.has(prompt.val)) return coreCache.get(prompt.val);
+export function coreFor(prompt, hard = false) {
+    const key = prompt.val + (hard ? ':hard' : '');
+    if (coreCache.has(key)) return coreCache.get(key);
     const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
     // a category reads its common list; a "found in" tag reads its own tag list
     const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || moreTags[prompt.val] || popTags[prompt.val] || [];
     const skip = new Set(notCore[prompt.val] || []);
     // the curated list's famous first entries, then the extra well-known words of core.js
-    // a knowledge category is built only from its hand-picked famous names (core.js)
-    const base = KNOWLEDGE.has(prompt.val) && moreCore[prompt.val] ? [] : curated.slice(0, CORE_N);
-    const core = [...new Set([...base, ...(moreCore[prompt.val] || []), ...(prompt.type === 'tag' ? moreCoreTags[prompt.val] || [] : [])].map((w) => w.toLowerCase().trim()))].filter((w) => {
+    // Two levels. Everyday: a category's famous first entries (a knowledge category:
+    // only its household names). Hard: deeper into the curated list (a knowledge
+    // category: its fuller hand-picked list) - dealt only late in a long run.
+    const knowledge = KNOWLEDGE.has(prompt.val);
+    const base = knowledge ? (hard ? [] : famousCore[prompt.val]) : curated.slice(0, hard ? CORE_N_HARD : CORE_N);
+    const extra = knowledge && !hard ? [] : moreCore[prompt.val] || [];
+    const core = [...new Set([...base, ...extra, ...(prompt.type === 'tag' ? moreCoreTags[prompt.val] || [] : [])].map((w) => w.toLowerCase().trim()))].filter((w) => {
         const len = clean(w).length;
         // up to 12 letters: dinosaurs and elements are long, and a long famous word is still famous
         return accepted.has(w) && !skip.has(w) && len >= 3 && len <= 12 && !w.includes(' ') && !w.includes('-');
@@ -452,27 +459,32 @@ export function coreFor(prompt) {
         seen.add(c);
         return true;
     });
-    coreCache.set(prompt.val, unique);
+    coreCache.set(key, unique);
     return unique;
 }
 const fits = (w, rule, letter, constraints) => rule.check(w, letter) && constraints.every((c) => c.check(w));
 /* The well-known answers a card has: core words that pass all its rules, most famous first. */
 export function knownAnswers(card) {
-    return coreFor(card.prompt).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
+    return coreFor(card.prompt, !!card.hard).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
 }
 
 function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = null } = {}) {
     const wantRun = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
-    // The deck: the everyday categories this stage admits, fresh ones first (none
-    // repeats in a run while another is left). The knowledge categories are kept
-    // back: they appear only once a run is past HARD_AT points, and only when
-    // the everyday ones are used up - a way to avoid a repeat, never a hurdle.
-    const everyday = deckFor(rng, cardsCleared).filter((p) => !KNOWLEDGE.has(p.val));
+    // The deck: the categories this stage admits, fresh ones first (none repeats
+    // in a run while another is left). Knowledge categories come at their
+    // everyday level - household names (Picasso, Einstein) - like any other
+    // card, with at most one extra rule but the run's full value. Their hard level (the fuller
+    // lists) appears only past HARD_AT points, and only once every category is
+    // used up: a new kind of card instead of a repeat, never a hurdle.
+    const everyday = deckFor(rng, cardsCleared);
     const fresh = used ? everyday.filter((p) => !used.has(p.val)) : everyday;
     let deck = fresh;
+    let hardMode = false;
     if (!fresh.length) {
-        const hard = score >= HARD_AT ? PROMPTS.filter((p) => KNOWLEDGE.has(p.val) && !used?.has(p.val)) : [];
-        deck = hard.length ? hard : everyday;
+        // past HARD_AT: every category again, at its hard level (knowledge ones gently)
+        const hard = score >= HARD_AT ? deckFor(rng, cardsCleared).concat(PROMPTS.filter((p) => KNOWLEDGE.has(p.val))).filter((p, i, a) => a.indexOf(p) === i && !used?.has(p.val + ':hard')) : [];
+        hardMode = hard.length > 0;
+        deck = hardMode ? hard : everyday;
     }
     const last = recent[recent.length - 1];
     let best = null;   // the roomiest card with every rule the run has earned
@@ -485,8 +497,9 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
         lastPrompt = prompt;
         const knowledge = KNOWLEDGE.has(prompt.val);
         const want = knowledge ? Math.min(1, wantRun) : wantRun;
-        const need = knowledge ? MIN_ANSWERS_KNOWLEDGE : want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
-        const core = coreFor(prompt);
+        const hard = hardMode;
+        const need = hard && knowledge ? MIN_ANSWERS_KNOWLEDGE : want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
+        const core = coreFor(prompt, hard);
         if (core.length < need) continue;
         const target = core[Math.floor(rng() * core.length)];
 
@@ -518,7 +531,9 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
             constraints.push(picked); active.push(picked);
             pool = pool.filter((w) => picked.check(w));
         }
-        const card = { prompt, rule, letter: letter.toUpperCase(), constraints, target, multiplier: multiplierFor(constraints.length), known: pool.length };
+        // a knowledge card keeps to one extra rule but is worth what the run has earned
+        const multiplier = multiplierFor(knowledge ? Math.max(constraints.length, wantRun) : constraints.length);
+        const card = { prompt, rule, letter: letter.toUpperCase(), constraints, target, multiplier, known: pool.length, hard };
         if (constraints.length === want) {
             if (pool.length >= need + ROOMY) return card;          // roomy: take it
             if (!best || pool.length > best.known) best = card;     // tight: keep looking a little

@@ -78,6 +78,20 @@ export const moreCore = {
     Composers: ['mozart', 'beethoven', 'bach', 'chopin', 'vivaldi', 'tchaikovsky', 'handel', 'wagner', 'verdi', 'puccini', 'strauss', 'brahms', 'debussy', 'schubert', 'elgar', 'holst', 'gershwin', 'zimmer', 'john williams', 'williams', 'morricone', 'einaudi', 'rachmaninoff', 'stravinsky', 'haydn', 'liszt', 'mahler', 'grieg', 'rossini', 'ravel'],
 };
 
+// Knowledge categories in two levels. The everyday card is built only from
+// these household names - the ones almost anyone could reach for. The fuller
+// lists above (moreCore) are the hard level, dealt only late in a long run.
+export const famousCore = {
+    Painters: ['picasso', 'davinci', 'da vinci', 'leonardo', 'van gogh', 'vangogh', 'monet', 'michelangelo', 'rembrandt', 'dali', 'warhol', 'banksy', 'kahlo', 'frida', 'matisse', 'raphael', 'munch', 'bob ross'],
+    Scientists: ['einstein', 'newton', 'darwin', 'galileo', 'tesla', 'edison', 'curie', 'hawking', 'pasteur', 'archimedes', 'pythagoras', 'aristotle', 'freud', 'nobel', 'oppenheimer', 'attenborough', 'turing', 'franklin', 'bell'],
+    Composers: ['mozart', 'beethoven', 'bach', 'chopin', 'vivaldi', 'tchaikovsky', 'handel', 'wagner', 'strauss', 'verdi', 'puccini', 'zimmer', 'williams', 'brahms', 'gershwin'],
+    Gods: ['zeus', 'hera', 'poseidon', 'hades', 'athena', 'apollo', 'aphrodite', 'hermes', 'ares', 'jupiter', 'neptune', 'mars', 'venus', 'mercury', 'pluto', 'cupid', 'odin', 'thor', 'loki', 'ra', 'anubis', 'shiva', 'vishnu', 'ganesh', 'atlas'],
+    Elements: ['hydrogen', 'helium', 'oxygen', 'carbon', 'nitrogen', 'iron', 'gold', 'silver', 'copper', 'lead', 'tin', 'zinc', 'aluminium', 'aluminum', 'uranium', 'neon', 'sodium', 'calcium', 'mercury', 'platinum', 'nickel', 'titanium', 'chlorine', 'iodine'],
+    Programming: ['python', 'java', 'javascript', 'html', 'css', 'sql', 'php', 'ruby', 'swift', 'scratch', 'basic', 'c++', 'rust', 'kotlin', 'typescript'],
+    MartialArts: ['karate', 'judo', 'taekwondo', 'kung fu', 'boxing', 'kickboxing', 'wrestling', 'mma', 'sumo', 'fencing', 'capoeira', 'aikido', 'kendo', 'ninjutsu'],
+    Airlines: ['ryanair', 'easyjet', 'jet2', 'tui', 'virgin', 'emirates', 'qatar', 'lufthansa', 'klm', 'delta', 'united', 'american', 'qantas', 'iberia', 'wizz', 'southwest', 'jetblue', 'etihad', 'turkish'],
+};
+
 // The same, for the "something ..." and "found in ..." cards: well-known words
 // added to a tag's core, and accepted for that tag.
 export const moreCoreTags = {

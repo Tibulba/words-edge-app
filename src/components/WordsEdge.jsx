@@ -85,7 +85,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const used = useRef(new Set()); // every category dealt this run, so none repeats while fresh ones remain
     const deal = useCallback((clearedCount) => {
         const next = drawCard(rng.current, clearedCount, recent.current, { score: scoreRef.current, used: used.current });
-        used.current.add(next.prompt.val);
+        used.current.add(next.prompt.val + (next.hard ? ':hard' : ''));
         // Crossing a rule threshold is the moment the run pays out: mark it so
         // the screen can make a beat of it, and record the high-water multiplier
         // for the arcana.
