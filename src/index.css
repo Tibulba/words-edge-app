@@ -93,3 +93,17 @@
 .duel-hit { animation: duel-hit 0.5s ease-out both; }
 @keyframes duel-caret { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
 .duel-caret { animation: duel-caret 0.9s steps(1, end) infinite; }
+
+/* Arcana new to the collection: a red glow and a light that sweeps across the
+   slot every few seconds (staggered by --shine-delay), until Your Arcana has
+   been looked at. The home button gets the same sweep and a red frame. */
+.arcana-new { position: relative; overflow: hidden; box-shadow: 0 0 0 1px rgba(212, 60, 29, 0.45), 0 0 12px rgba(212, 60, 29, 0.45); }
+.arcana-new::after, .arcana-new-btn::after {
+    content: ''; position: absolute; inset: -30% -60%; pointer-events: none;
+    background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.6) 50%, transparent 60%);
+    transform: translateX(-70%); animation: arcana-shine 3s ease-in-out infinite; animation-delay: var(--shine-delay, 0s);
+}
+.arcana-new-btn::after { background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, 0.22) 50%, transparent 58%); }
+.monolithic-btn.arcana-new-btn { background: #D43C1D; }
+@keyframes arcana-shine { 0%, 50% { transform: translateX(-70%); } 85%, 100% { transform: translateX(70%); } }
+@media (prefers-reduced-motion: reduce) { .arcana-new::after, .arcana-new-btn::after { display: none; } }

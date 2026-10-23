@@ -107,8 +107,11 @@ export function recordRun(stats, cards, { keepScore = true } = {}) {
     if (keepScore) write(KEY_BEST, Math.max(h.best, stats.peak));
     write(KEY_OVERRIDES, h.overrides + stats.overrides);
     const col = collection();
+    const firsts = cards.filter((card) => !col[card.id]).map((card) => card.id);
     for (const card of cards) col[card.id] = (col[card.id] || 0) + 1;
     write(KEY_COLLECTION, col);
+    // first-time cards shine in the row until Your Arcana has been looked at
+    if (firsts.length) write(KEY_NEW, [...new Set([...newArcana(), ...firsts])]);
     // The run's headline card (first in trigger priority) is what the crystal
     // ball on the home screen shows until the next run.
     if (cards.length) write(KEY_LAST, cards[0].id);
@@ -116,6 +119,12 @@ export function recordRun(stats, cards, { keepScore = true } = {}) {
 }
 
 const KEY_LAST = 'we:last';
+const KEY_NEW = 'we:arcana-new';
+
+/* Cards earned for the first time and not yet looked at in Your Arcana (ids). */
+export function newArcana() { const v = read(KEY_NEW, []); return Array.isArray(v) ? v : []; }
+/* Your Arcana has been looked at: nothing is new any more. */
+export function seenArcana() { write(KEY_NEW, []); }
 
 /* The most recently unlocked card, or null before the first run. */
 export function lastUnlocked() {

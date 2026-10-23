@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import WordsEdge from './components/WordsEdge';
 import WordsEdgeLogo from './components/WordsEdgeLogo';
 import { ArcanaStage, ArcanaCollection } from './components/ArcanaCard';
-import { ARCANA, collection, history, lastUnlocked } from './game/arcana';
+import { ARCANA, collection, history, lastUnlocked, newArcana, seenArcana } from './game/arcana';
 import CrystalBall from './components/CrystalBall';
 import { ScreenHead } from './components/Nav';
 import Account, { useUser } from './screens/Account';
@@ -152,7 +152,7 @@ export default function App() {
                     <span className="inline-flex items-center justify-center gap-3"><GridIcon />Duel</span>
                 </Btn>
                 {played && (
-                    <Btn onClick={() => { play('woosh'); go('collection'); }}>
+                    <Btn onClick={() => { play('woosh'); go('collection'); }} className={newArcana().length ? 'arcana-new-btn' : ''} aria-label={newArcana().length ? `Your arcana, ${have} of ${ARCANA.length}, new cards` : undefined}>
                         <span className="inline-flex items-center justify-center gap-3">
                             <CardIcon />
                             Your arcana
@@ -336,6 +336,9 @@ function HomeBoard({ user, onMore, onSignIn }) {
    you own, or the top of the deck if you own none yet. */
 function Collection({ onBack }) {
     const owned = collection();
+    // the cards new since the last look shine for this visit, then count as seen
+    const [fresh] = useState(newArcana);
+    useEffect(() => () => seenArcana(), []);
     const have = Object.keys(owned).length;
     const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
     return (
@@ -352,6 +355,7 @@ function Collection({ onBack }) {
                 current={ARCANA[stage]}
                 onSelect={(c) => setStage(Math.max(0, ARCANA.findIndex((a) => a.id === c.id)))}
                 browseLocked
+                fresh={fresh}
                 className="mt-8"
             />
         </div>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, optionsFor, knownAnswers } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
-import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
+import { ARCANA, dealArcana, history, recordRun, collection, newArcana } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
@@ -84,6 +84,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [arcana, setArcana] = useState(null); // the cards this run earned, in order
     const [stage, setStage] = useState(0);      // which card of the whole deck is on the stage
     const [owned, setOwned] = useState({});
+    const [fresh, setFresh] = useState([]); // cards new to the collection, shining in the row
     // A card picked from the collection to look at in the dealt card's place
     // (null: the dealt card).
     // Everything the arcana triggers read, gathered as the run goes.
@@ -161,6 +162,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // Fool's mode has one reward only: the cap that opened it, earned again.
             const dealt = fools ? [ARCANA.find((c) => c.id === 'fools-cap')] : dealArcana(stats, stats.before);
             setOwned(recordRun(stats, dealt, { keepScore: !fools }));
+            setFresh(newArcana());
             setArcana(dealt);
             // open the stage on the first card this run unlocked
             setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
@@ -435,6 +437,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     current={ARCANA[stage]}
                     onSelect={(c) => setStage(Math.max(0, ARCANA.findIndex((a) => a.id === c.id)))}
                     browseLocked
+                    fresh={fresh}
                     className="mt-10 text-left"
                 />
             </div>

@@ -220,7 +220,8 @@ export function ShareArcana({ card, className = '' }) {
 /* The collection: every card as a small slot, dim where unearned. Earned
    slots are buttons; `onSelect` gets the card, and `current` is the slot
    drawn in red (the dealt card, or the one being looked at). */
-export function ArcanaCollection({ owned, current, onSelect, browseLocked = false, className = '' }) {
+// `fresh`: ids of cards new to the collection, which shine in the row.
+export function ArcanaCollection({ owned, current, onSelect, browseLocked = false, fresh = [], className = '' }) {
     const have = Object.keys(owned || {}).length;
     return (
         <div className={className}>
@@ -232,9 +233,12 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
                 {ARCANA.map((c) => {
                     const got = owned && owned[c.id];
                     const now = current && current.id === c.id;
+                    const isNew = got && fresh.includes(c.id);
                     const cls = `aspect-[2/3] flex items-center justify-center border font-heading text-[11px] ${
-                        now ? 'border-accent text-accent' : got ? 'border-surfaceLight text-textPrimary' : 'border-surfaceLight/60 text-textSecondary/40'
-                    }`;
+                        now ? 'border-accent text-accent' : isNew ? 'border-accent/80 text-textPrimary' : got ? 'border-surfaceLight text-textPrimary' : 'border-surfaceLight/60 text-textSecondary/40'
+                    } ${isNew ? 'arcana-new' : ''}`;
+                    // new cards sweep one after another, not in unison
+                    const shine = isNew ? { '--shine-delay': `${fresh.indexOf(c.id) * 0.35}s` } : undefined;
                     // Earned slots are always buttons. Unearned ones are too when the
                     // caller lets you browse the whole deck (the end screen), so you
                     // can page to a locked card and see what it would take.
@@ -247,6 +251,7 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
                                 title={got ? `${c.name} · ${c.earn}` : `Not yet · ${c.earn}`}
                                 aria-label={got ? `See ${c.name}` : `Preview ${c.name}, not yet earned`}
                                 aria-pressed={!!now}
+                                style={shine}
                                 className={`hover-target ${cls} hover:border-accent hover:text-accent transition-colors`}
                             >
                                 {got ? c.numeral : '·'}
