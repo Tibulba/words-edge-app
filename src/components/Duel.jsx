@@ -46,7 +46,7 @@ function RoomCode({ code }) {
     return (
         <section aria-labelledby="room-code-label" className="mt-5 border border-accent/50 bg-surface px-4 py-5">
             <h3 id="room-code-label" className="text-center font-data text-[12px] uppercase tracking-[0.15em] text-textPrimary">Room code</h3>
-            <p className="mt-1 text-center font-heading text-sm text-textSecondary">The other player taps Join and types it in</p>
+            <p className="mt-1 text-center font-heading text-sm text-textSecondary">Share this code with your friend</p>
             <p role="img" aria-label={`Room code: ${spelled}`} className="mt-4 flex justify-center gap-2">
                 {code.split('').map((ch, i) => (
                     <span key={i} aria-hidden="true" className="flex h-16 w-12 items-center justify-center border border-surfaceLight bg-background font-data text-[34px] leading-none text-textPrimary">{ch}</span>
