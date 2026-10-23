@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = process.argv[2];
 const parts = [];
-for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p']) { const f = path.join(here, n + '.mjs'); if (fs.existsSync(f)) parts.push(await import(f)); }
+// every part file in this folder but this script, in name order (a.mjs, b.mjs, ... then films-1.mjs, ...)
+for (const n of fs.readdirSync(here).filter((f) => f.endsWith('.mjs') && f !== 'assemble.mjs').sort()) parts.push(await import(path.join(here, n)));
 // where a list wandered off its subject, everything from the marker on is dropped
 const CUT = { Cartoons: 'bluey s dad', Coffee: 'calypso coffee', Beers: 'mc chouffe', Cocktails: 'bensonhurst', Holidays: 'national day of sweden', Social: 'google buzz', CarBrands: 'trabant' };
 const prompts = parts.find((m) => m.prompts).prompts;
@@ -13,8 +14,12 @@ const tier1 = parts.find((m) => m.tier1).tier1;
 const tier3 = parts.find((m) => m.tier3).tier3;
 const common = Object.assign({}, ...parts.map((m) => m.common || {}));
 const tags = Object.assign({}, ...parts.map((m) => m.tags || {}));
-const wide = Object.assign({}, ...parts.map((m) => m.wide || {}));
-const tidy = (list) => [...new Set(list.map((w) => String(w).toLowerCase().trim()).filter((w) => w && /[a-z]/.test(w) && w.length >= 2))];
+// several parts may add to the same accept-only list (films over many files): join them
+const wide = {};
+for (const m of parts) for (const [k, v] of Object.entries(m.wide || {})) wide[k] = [...(wide[k] || []), ...v];
+// a title is accepted with or without its leading "the" (the matrix / matrix)
+const withoutThe = (list) => list.flatMap((w) => (/^the /.test(w) ? [w, w.slice(4)] : [w]));
+const tidy = (list) => [...new Set(withoutThe(list.map((w) => String(w).toLowerCase().trim())).filter((w) => w && /[a-z0-9]/.test(w) && w.length >= 2))];
 for (const k in common) { let l = common[k]; if (CUT[k]) { const i = l.indexOf(CUT[k]); if (i > 0) l = l.slice(0, i); } common[k] = tidy(l); }
 for (const k in tags) tags[k] = tidy(tags[k]);
 for (const k in wide) wide[k] = tidy(wide[k]);
