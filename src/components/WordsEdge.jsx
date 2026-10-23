@@ -82,13 +82,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     scoreRef.current = score;
 
     const recent = useRef([]);
+    const used = useRef(new Set()); // every category dealt this run, so none repeats while fresh ones remain
     const deal = useCallback((clearedCount) => {
-        const next = drawCard(rng.current, clearedCount, recent.current);
+        const next = drawCard(rng.current, clearedCount, recent.current, { score: scoreRef.current, used: used.current });
+        used.current.add(next.prompt.val);
         // Crossing a rule threshold is the moment the run pays out: mark it so
         // the screen can make a beat of it, and record the high-water multiplier
         // for the arcana.
         const last = recent.current[recent.current.length - 1];
-        if (last && next.constraints.length > last.constraints.length) {
+        // (against the run's best so far: a gentle knowledge card in between must not replay the beat)
+        if (last && next.multiplier > (run.current?.maxMultiplier ?? 1)) {
             setUnlock({ rules: next.constraints.length + 1, mult: next.multiplier });
         }
         if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
@@ -107,7 +110,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }, [fools]);
 
     const start = useCallback(() => {
-        rng.current = makeRng(seed ?? undefined); recent.current = [];
+        rng.current = makeRng(seed ?? undefined); recent.current = []; used.current = new Set();
         setScore(START_SCORE);
         setStands(0);
         setCleared(0);

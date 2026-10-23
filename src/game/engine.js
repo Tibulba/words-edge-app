@@ -397,9 +397,9 @@ function drawWarmupCard(rng, recent = []) {
     return drawStandardCard(rng, 0, recent); // data guard; should not happen
 }
 
-export function drawCard(rng, cardsCleared = 0, recent = []) {
+export function drawCard(rng, cardsCleared = 0, recent = [], opts = {}) {
     if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng, recent);
-    return drawStandardCard(rng, cardsCleared, recent);
+    return drawStandardCard(rng, cardsCleared, recent, opts);
 }
 
 function pickPrompt(rng, list, recent) {
@@ -423,10 +423,11 @@ const MIN_ANSWERS_HARD = 3;   // three rules at once: still more than one way in
 const WARMUP_ANSWERS = 4;
 const ROOMY = 2;              // a card this many answers above its floor is taken at once
 // Knowledge categories: fair to most players only with a gentle card. They need
-// more famous answers, take at most one extra rule, and sit out the three-rule
-// stretch of a run (painters, composers, scientists, gods, elements, code).
+// more famous answers and take at most one extra rule (painters, composers,
+// scientists, gods, elements, code). They come only late (see drawStandardCard).
 const KNOWLEDGE = new Set(['Painters', 'Composers', 'Scientists', 'Gods', 'Elements', 'Programming', 'MartialArts', 'Airlines', 'Capitals', 'Languages', 'Currencies', 'Sciences', 'Metals', 'Gems', 'Composers', 'Books']);
 const MIN_ANSWERS_KNOWLEDGE = 5;
+const HARD_AT = 12000;          // points before a knowledge card may appear at all
 const coreCache = new Map();
 export function coreFor(prompt) {
     if (coreCache.has(prompt.val)) return coreCache.get(prompt.val);
@@ -460,10 +461,19 @@ export function knownAnswers(card) {
     return coreFor(card.prompt).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
 }
 
-function drawStandardCard(rng, cardsCleared, recent = []) {
+function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = null } = {}) {
     const wantRun = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
-    // the knowledge categories sit out the three-rule stretch
-    const deck = deckFor(rng, cardsCleared).filter((p) => !(wantRun >= 2 && KNOWLEDGE.has(p.val)));
+    // The deck: the everyday categories this stage admits, fresh ones first (none
+    // repeats in a run while another is left). The knowledge categories are kept
+    // back: they appear only once a run is past HARD_AT points, and only when
+    // the everyday ones are used up - a way to avoid a repeat, never a hurdle.
+    const everyday = deckFor(rng, cardsCleared).filter((p) => !KNOWLEDGE.has(p.val));
+    const fresh = used ? everyday.filter((p) => !used.has(p.val)) : everyday;
+    let deck = fresh;
+    if (!fresh.length) {
+        const hard = score >= HARD_AT ? PROMPTS.filter((p) => KNOWLEDGE.has(p.val) && !used?.has(p.val)) : [];
+        deck = hard.length ? hard : everyday;
+    }
     const last = recent[recent.length - 1];
     let best = null;   // the roomiest card with every rule the run has earned
     let short = null;  // fallback: a card with fewer rules
