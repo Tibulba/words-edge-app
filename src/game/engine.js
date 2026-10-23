@@ -15,7 +15,7 @@ import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './m
 import { variants } from './spelling';
 import { isWord, lexiconReady } from './lexicon';
 import { learned } from './sage';
-import { notCore, moreCore } from './core';
+import { notCore, moreCore, moreCoreTags } from './core';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -126,6 +126,14 @@ function buildIndex() {
                 if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
                 if (!Encyclopedia[w].categories.includes(key)) Encyclopedia[w].categories.push(key);
             }
+        }
+    }
+    for (const tag in moreCoreTags) {
+        for (const raw of moreCoreTags[tag]) {
+            const w = raw.trim().toLowerCase();
+            if (!w) continue;
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
         }
     }
     for (const tag in popTags) {
@@ -410,9 +418,15 @@ function pickPrompt(rng, list, recent) {
 // well-known words fit ALL its rules. "An animal, starts with D, no I" passes
 // (dog, duck, deer, donkey); a card only "dachshund" could answer never appears.
 const CORE_N = 45;
-const MIN_ANSWERS = 3;        // one or two rules
-const MIN_ANSWERS_HARD = 2;   // three rules: few words fit three rules at once
-const WARMUP_ANSWERS = 3;
+const MIN_ANSWERS = 4;        // no extra rule, or one or two: a real choice of easy answers
+const MIN_ANSWERS_HARD = 3;   // three rules at once: still more than one way in
+const WARMUP_ANSWERS = 4;
+const ROOMY = 2;              // a card this many answers above its floor is taken at once
+// Knowledge categories: fair to most players only with a gentle card. They need
+// more famous answers, take at most one extra rule, and sit out the three-rule
+// stretch of a run (painters, composers, scientists, gods, elements, code).
+const KNOWLEDGE = new Set(['Painters', 'Composers', 'Scientists', 'Gods', 'Elements', 'Programming', 'MartialArts', 'Airlines', 'Capitals', 'Languages', 'Currencies', 'Sciences', 'Metals', 'Gems', 'Composers', 'Books']);
+const MIN_ANSWERS_KNOWLEDGE = 5;
 const coreCache = new Map();
 export function coreFor(prompt) {
     if (coreCache.has(prompt.val)) return coreCache.get(prompt.val);
@@ -421,7 +435,9 @@ export function coreFor(prompt) {
     const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || moreTags[prompt.val] || popTags[prompt.val] || [];
     const skip = new Set(notCore[prompt.val] || []);
     // the curated list's famous first entries, then the extra well-known words of core.js
-    const core = [...new Set([...curated.slice(0, CORE_N), ...(moreCore[prompt.val] || [])].map((w) => w.toLowerCase().trim()))].filter((w) => {
+    // a knowledge category is built only from its hand-picked famous names (core.js)
+    const base = KNOWLEDGE.has(prompt.val) && moreCore[prompt.val] ? [] : curated.slice(0, CORE_N);
+    const core = [...new Set([...base, ...(moreCore[prompt.val] || []), ...(prompt.type === 'tag' ? moreCoreTags[prompt.val] || [] : [])].map((w) => w.toLowerCase().trim()))].filter((w) => {
         const len = clean(w).length;
         // up to 12 letters: dinosaurs and elements are long, and a long famous word is still famous
         return accepted.has(w) && !skip.has(w) && len >= 3 && len <= 12 && !w.includes(' ') && !w.includes('-');
@@ -445,15 +461,21 @@ export function knownAnswers(card) {
 }
 
 function drawStandardCard(rng, cardsCleared, recent = []) {
-    const deck = deckFor(rng, cardsCleared);
-    const want = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules on this card
-    const need = want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
+    const wantRun = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
+    // the knowledge categories sit out the three-rule stretch
+    const deck = deckFor(rng, cardsCleared).filter((p) => !(wantRun >= 2 && KNOWLEDGE.has(p.val)));
     const last = recent[recent.length - 1];
-    let best = null;
+    let best = null;   // the roomiest card with every rule the run has earned
+    let short = null;  // fallback: a card with fewer rules
 
-    for (let attempt = 0; attempt < 40; attempt++) {
+    let lastPrompt = null;
+    for (let attempt = 0; attempt < 48; attempt++) {
         // a new prompt every few attempts, so one thin category cannot stall the deal
-        const prompt = attempt % 4 === 0 || !best ? pickPrompt(rng, deck, recent) : best.prompt;
+        const prompt = attempt % 4 === 0 ? pickPrompt(rng, deck, recent) : (lastPrompt || pickPrompt(rng, deck, recent));
+        lastPrompt = prompt;
+        const knowledge = KNOWLEDGE.has(prompt.val);
+        const want = knowledge ? Math.min(1, wantRun) : wantRun;
+        const need = knowledge ? MIN_ANSWERS_KNOWLEDGE : want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
         const core = coreFor(prompt);
         if (core.length < need) continue;
         const target = core[Math.floor(rng() * core.length)];
@@ -474,18 +496,28 @@ function drawStandardCard(rng, cardsCleared, recent = []) {
         if (pool.length < need) continue;
         const options = EXTRA_CONSTRAINTS.filter((c) => c.check(target));
         for (let k = 0; k < want; k++) {
-            const viable = options.filter((c) => !constraints.includes(c) && compatible(c, active) && pool.filter((w) => c.check(w)).length >= need);
+            // the rules that keep enough answers, weighted toward those that keep more
+            const viable = options
+                .filter((c) => !constraints.includes(c) && compatible(c, active))
+                .map((c) => ({ c, left: pool.filter((w) => c.check(w)).length }))
+                .filter((x) => x.left >= need);
             if (!viable.length) break;
-            const picked = viable[Math.floor(rng() * viable.length)];
+            let total = 0; for (const x of viable) total += x.left * x.left;
+            let r = rng() * total, picked = viable[viable.length - 1].c;
+            for (const x of viable) { r -= x.left * x.left; if (r <= 0) { picked = x.c; break; } }
             constraints.push(picked); active.push(picked);
             pool = pool.filter((w) => picked.check(w));
         }
         const card = { prompt, rule, letter: letter.toUpperCase(), constraints, target, multiplier: multiplierFor(constraints.length), known: pool.length };
-        if (constraints.length === want) return card;
-        // a card with fewer rules than the run has earned is a fallback, kept if nothing better turns up
-        if (!best || constraints.length > best.constraints.length) best = card;
+        if (constraints.length === want) {
+            if (pool.length >= need + ROOMY) return card;          // roomy: take it
+            if (!best || pool.length > best.known) best = card;     // tight: keep looking a little
+            continue;
+        }
+        // a card with fewer rules than the run has earned is a last resort
+        if (!short || constraints.length > short.constraints.length) short = card;
     }
-    return best || drawWarmupCard(rng, recent);
+    return best || short || drawWarmupCard(rng, recent);
 }
 
 // ── Answer checking ─────────────────────────────────────────────────────────
