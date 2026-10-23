@@ -38,6 +38,7 @@ export const prompts = [
     { label: 'A Composer', type: 'cat', val: 'Composers' },
     { label: 'A Martial Art', type: 'cat', val: 'MartialArts' },
     { label: 'A Programming Language', type: 'cat', val: 'Programming' },
+    { label: 'A Plant', type: 'cat', val: 'Plants' },
     { label: 'In a Car', type: 'tag', val: 'car' },
     { label: 'In a Classroom', type: 'tag', val: 'classroom' },
     { label: 'In a Hospital', type: 'tag', val: 'hospital' },

@@ -24,6 +24,41 @@ export const moreCore = {
     Fish: ['salmon', 'tuna', 'cod', 'haddock', 'trout', 'goldfish', 'shark', 'clownfish', 'swordfish', 'catfish', 'mackerel', 'sardine', 'anchovy', 'herring', 'carp', 'pike', 'eel', 'stingray', 'piranha', 'pufferfish', 'seahorse', 'angelfish', 'guppy', 'koi', 'plaice', 'sole', 'halibut', 'barracuda', 'marlin', 'bass'],
     Insects: ['ant', 'bee', 'wasp', 'fly', 'mosquito', 'butterfly', 'moth', 'beetle', 'ladybird', 'ladybug', 'dragonfly', 'grasshopper', 'cricket', 'cockroach', 'termite', 'flea', 'louse', 'caterpillar', 'hornet', 'bumblebee', 'firefly', 'stick insect', 'earwig', 'aphid', 'gnat', 'midge', 'locust', 'mantis', 'praying mantis', 'weevil'],
     Reptiles: ['snake', 'lizard', 'crocodile', 'alligator', 'turtle', 'tortoise', 'gecko', 'iguana', 'chameleon', 'cobra', 'python', 'anaconda', 'rattlesnake', 'viper', 'boa', 'adder', 'komodo dragon', 'monitor lizard', 'skink', 'terrapin', 'caiman', 'gharial', 'tuatara', 'gila monster', 'mamba'],
+    Vegetables: [
+        'potato', 'carrot', 'onion', 'garlic', 'broccoli', 'lettuce', 'spinach', 'cucumber', 'pea', 'peas', 'cabbage', 'celery', 'cauliflower', 'courgette', 'zucchini', 'aubergine', 'eggplant',
+        'pumpkin', 'squash', 'leek', 'radish', 'turnip', 'parsnip', 'beetroot', 'beet', 'swede', 'kale', 'asparagus', 'artichoke', 'sprout', 'sprouts', 'okra', 'shallot',
+        'chilli', 'chili', 'pepper', 'bean', 'beans', 'lentil', 'chickpea', 'sweetcorn', 'corn', 'yam', 'cassava', 'ginger', 'fennel', 'watercress', 'rocket', 'arugula', 'chard',
+        'pak choi', 'bok choy', 'edamame', 'tomato', 'avocado', 'olive', 'mushroom', 'gherkin', 'pickle', 'rhubarb', 'endive', 'chicory', 'kohlrabi', 'celeriac', 'butternut',
+    ],
+    Fruit: [
+        'apple', 'banana', 'orange', 'grape', 'lemon', 'lime', 'peach', 'pear', 'cherry', 'mango', 'plum', 'kiwi', 'melon', 'coconut', 'fig', 'date', 'apricot',
+        'strawberry', 'raspberry', 'blueberry', 'blackberry', 'cranberry', 'gooseberry', 'redcurrant', 'blackcurrant', 'pineapple', 'watermelon', 'papaya', 'passionfruit', 'guava', 'lychee',
+        'pomegranate', 'grapefruit', 'tangerine', 'clementine', 'satsuma', 'mandarin', 'nectarine', 'avocado', 'tomato', 'olive', 'persimmon', 'quince', 'rhubarb', 'starfruit',
+        'dragonfruit', 'durian', 'jackfruit', 'kumquat', 'mulberry', 'elderberry', 'raisin', 'sultana', 'prune', 'cantaloupe', 'honeydew', 'plantain', 'damson', 'cherimoya', 'rambutan',
+    ],
+    Flowers: [
+        'rose', 'tulip', 'daisy', 'lily', 'sunflower', 'daffodil', 'orchid', 'poppy', 'lavender', 'violet', 'iris', 'carnation', 'lotus', 'dandelion', 'bluebell', 'buttercup',
+        'snowdrop', 'crocus', 'hyacinth', 'peony', 'magnolia', 'jasmine', 'marigold', 'pansy', 'petunia', 'geranium', 'begonia', 'dahlia', 'chrysanthemum', 'hydrangea',
+        'azalea', 'camellia', 'gardenia', 'hibiscus', 'honeysuckle', 'foxglove', 'primrose', 'cornflower', 'forget-me-not', 'lilac', 'wisteria', 'clematis', 'freesia', 'gerbera',
+        'lupin', 'sweet pea', 'zinnia', 'aster', 'anemone', 'heather', 'thistle', 'bougainvillea', 'fuchsia', 'cosmos', 'snapdragon', 'gladiolus', 'amaryllis', 'poinsettia',
+    ],
+    Trees: [
+        'oak', 'pine', 'birch', 'maple', 'willow', 'elm', 'ash', 'beech', 'fir', 'spruce', 'cedar', 'yew', 'palm', 'apple', 'cherry', 'olive', 'chestnut', 'walnut', 'redwood',
+        'sequoia', 'baobab', 'bamboo', 'eucalyptus', 'cypress', 'holly', 'hazel', 'poplar', 'sycamore', 'larch', 'alder', 'rowan', 'hawthorn', 'magnolia', 'acacia', 'banyan',
+        'mahogany', 'teak', 'ebony', 'juniper', 'lime', 'linden', 'aspen', 'plane', 'cork', 'fig', 'mango', 'lemon', 'orange', 'pear', 'plum', 'monkey puzzle', 'christmas tree',
+    ],
+    Herbs: [
+        'basil', 'mint', 'parsley', 'thyme', 'rosemary', 'sage', 'oregano', 'dill', 'chives', 'coriander', 'cilantro', 'tarragon', 'bay', 'lemongrass', 'fennel',
+        'salt', 'pepper', 'cinnamon', 'nutmeg', 'ginger', 'garlic', 'turmeric', 'cumin', 'paprika', 'chilli', 'chili', 'cayenne', 'cloves', 'cardamom', 'saffron', 'vanilla',
+        'mustard', 'curry', 'allspice', 'anise', 'star anise', 'caraway', 'fenugreek', 'sumac', 'juniper', 'horseradish', 'wasabi', 'marjoram', 'lavender', 'chamomile',
+    ],
+    Plants: [
+        'cactus', 'fern', 'moss', 'ivy', 'bamboo', 'grass', 'weed', 'nettle', 'thistle', 'clover', 'shamrock', 'aloe', 'aloe vera', 'succulent', 'bonsai', 'palm', 'vine',
+        'seaweed', 'algae', 'lichen', 'reed', 'rush', 'heather', 'gorse', 'bracken', 'dandelion', 'daisy', 'rose', 'tulip', 'sunflower', 'lily', 'orchid', 'lavender',
+        'mint', 'basil', 'herb', 'bush', 'shrub', 'hedge', 'tree', 'flower', 'mushroom', 'monstera', 'pothos', 'spider plant', 'snake plant', 'rubber plant', 'peace lily',
+        'venus flytrap', 'ficus', 'yucca', 'agave', 'mistletoe', 'holly', 'poison ivy', 'bluebell', 'poppy', 'tomato', 'potato', 'wheat', 'rice', 'corn', 'cotton', 'hemp',
+        'tea', 'coffee', 'cocoa', 'sugarcane', 'tobacco', 'kelp', 'water lily', 'lotus', 'hops', 'barley', 'oats', 'flax', 'lettuce', 'cabbage', 'carrot', 'strawberry',
+    ],
     Dogs: ['labrador', 'poodle', 'beagle', 'bulldog', 'boxer', 'pug', 'chihuahua', 'dachshund', 'husky', 'collie', 'spaniel', 'terrier', 'greyhound', 'whippet', 'rottweiler', 'dalmatian', 'corgi', 'shih tzu', 'pomeranian', 'doberman', 'great dane', 'golden retriever', 'german shepherd', 'labradoodle', 'cockapoo', 'jack russell', 'staffie', 'border collie', 'saint bernard', 'mastiff', 'malamute', 'samoyed', 'akita', 'shiba inu', 'french bulldog', 'yorkie', 'schnauzer', 'basset hound', 'bloodhound', 'sheepdog'],
 };
 
