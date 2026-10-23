@@ -241,24 +241,28 @@ export async function startScore(mode = 'rite') {
     const g = audioGraph();
     if (!g) return;
     starting = true;
-    // resume is asynchronous: wait for it rather than bail while it is pending
-    if (g.ctx.state !== 'running') { try { await Promise.race([g.ctx.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* locked until a gesture */ } }
-    starting = false;
-    if (run || !soundOn() || g.ctx.state !== 'running') return;
-    if (mode === 'fools') {
-        starting = true;
-        const built = await buildFools(g.ctx, g.master);
-        starting = false;
-        if (run || !soundOn() || want !== 'fools') { built.nodes.forEach((x) => x.stop()); built.bus.disconnect(); return; }
-        run = built;
-    } else {
-        run = { mode: 'rite', ...build(g.ctx, g.master) };
-    }
+    let built = null;
+    try {
+        // resume is asynchronous: wait for it rather than bail while it is pending
+        if (g.ctx.state !== 'running') { try { await Promise.race([g.ctx.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* locked until a gesture */ } }
+        if (g.ctx.state === 'running' && soundOn() && want === mode && !run) {
+            built = mode === 'fools' ? await buildFools(g.ctx, g.master) : { mode: 'rite', ...build(g.ctx, g.master) };
+        }
+    } finally { starting = false; }
+    // The page may have moved on while this was starting (home, or the other
+    // mode): never start a score nobody asked for, start the one they did.
+    if (built && (run || want !== mode || !soundOn())) { teardown(built, 0); built = null; }
+    if (!built) { if (want && want !== mode && !run) startScore(want); return; }
+    run = built;
     const now = g.ctx.currentTime;
     run.bus.gain.setValueAtTime(0, now);
     run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 0.85 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
     run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
     if (run.mode === 'rite') { run.timer = setInterval(tick, 100); tick(); }
+}
+
+function teardown(s, after) {
+    setTimeout(() => { s.nodes.forEach((n) => { try { n.stop(); } catch { /* already */ } }); s.bus.disconnect(); }, after * 1000);
 }
 
 /* Fade the score out and tear it down. */
@@ -272,7 +276,19 @@ export function stopScore(fade = 1.5) {
     s.bus.gain.cancelScheduledValues(t);
     s.bus.gain.setValueAtTime(s.bus.gain.value, t);
     s.bus.gain.linearRampToValueAtTime(0, t + fade);
-    setTimeout(() => { s.nodes.forEach((n) => { try { n.stop(); } catch { /* already */ } }); s.bus.disconnect(); }, (fade + 0.2) * 1000);
+    teardown(s, fade + 0.2);
+}
+
+/* Dip the score for a moment, so a sound on top of it (the fool's laugh) is heard. */
+export function dipScore(seconds = 2.2, to = 0.25) {
+    const s = run;
+    if (!s) return;
+    const t = s.ctx.currentTime, top = s.mode === 'fools' ? 0.85 : LEVEL;
+    s.bus.gain.cancelScheduledValues(t);
+    s.bus.gain.setValueAtTime(s.bus.gain.value, t);
+    s.bus.gain.linearRampToValueAtTime(top * to, t + 0.15);
+    s.bus.gain.setValueAtTime(top * to, t + seconds);
+    s.bus.gain.linearRampToValueAtTime(top, t + seconds + 1.2);
 }
 
 /* How far the player has come, 0 to 1: the layers follow over a second or two. */

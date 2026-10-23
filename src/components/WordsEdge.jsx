@@ -7,7 +7,7 @@ import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
 import { stand, STANDS_PER_RUN } from '../game/sage';
-import { setIntensity } from '../lib/score';
+import { setIntensity, dipScore } from '../lib/score';
 import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -143,6 +143,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     const finish = useCallback(() => {
         setPhase('over');
+        if (fools) { dipScore(2.4); play('laugh'); } // the fool has the last laugh
         onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
         setCard(null);
         const stats = run.current;

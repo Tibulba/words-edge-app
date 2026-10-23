@@ -153,6 +153,46 @@ const SFX = {
         const g3 = env(c, t, { a: 0.08, d: 0.45, peak: 0.2 });
         start([tone(c, t, { f: 82, to: g3, sweep: { f: 49, t: 0.5 } })], t, 0.6);
     },
+    // the end of a Fool's run: a cartoon laugh at the player's expense - a
+    // breathy "hee-hee-hee", tumbling into "ha-ha-ha", a wobbling "haaaw" and a snort
+    laugh(c, t0) {
+        const t = t0 + 0.25; // after the last card's buzz
+        // a voiced syllable: a buzzing saw shaped by two vowel formants, with an "h" of breath before it
+        const syllable = (at, f, dur, [f1, f2], { vib = 0, fall = 0.82, peak = 1.5 } = {}) => {
+            const h = env(c, at, { a: 0.006, d: 0.035, peak: 0.12 * peak });
+            start([noise(c, at, { to: h, filter: 'bandpass', f: 1700, q: 0.9 })], at, 0.06);
+            const v = at + 0.025;
+            const g = env(c, v, { a: 0.012, d: dur, peak: 0.9 * peak });
+            const o = c.createOscillator(); o.type = 'sawtooth';
+            o.frequency.setValueAtTime(f * 1.06, v); o.frequency.exponentialRampToValueAtTime(f * fall, v + dur);
+            const nodes = [o];
+            if (vib) {
+                const lfo = c.createOscillator(); lfo.frequency.value = vib;
+                const depth = c.createGain(); depth.gain.value = f * 0.07;
+                lfo.connect(depth); depth.connect(o.frequency); nodes.push(lfo);
+            }
+            for (const [ff, q, gain] of [[f1, 5, 1], [f2, 7, 0.6]]) {
+                const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = ff; bp.Q.value = q;
+                const lv = c.createGain(); lv.gain.value = gain;
+                o.connect(bp); bp.connect(lv); lv.connect(g);
+            }
+            start(nodes, v, dur + 0.06);
+        };
+        const EE = [320, 2300], AH = [820, 1250], AW = [620, 950];
+        const beats = [[0, 640, EE], [0.12, 660, EE], [0.24, 620, EE], [0.4, 520, AH], [0.52, 480, AH], [0.64, 440, AH], [0.76, 400, AH]];
+        for (const [dt, f, vowel] of beats) syllable(t + dt, f, 0.075, vowel);
+        syllable(t + 0.92, 380, 0.5, AW, { vib: 8, fall: 0.48, peak: 1.7 }); // the "haaaw", wobbling down
+        // the snort: a short, rattling honk through the nose
+        const sn = t + 1.5;
+        const g = env(c, sn, { a: 0.01, d: 0.16, peak: 0.8 });
+        const rattle = c.createGain(); rattle.gain.value = 0; rattle.connect(g);
+        const am = c.createOscillator(); am.type = 'square'; am.frequency.value = 34;
+        const amDepth = c.createGain(); amDepth.gain.value = 0.5; am.connect(amDepth); amDepth.connect(rattle.gain);
+        const bias = c.createConstantSource ? c.createConstantSource() : null;
+        if (bias) { bias.offset.value = 0.5; bias.connect(rattle.gain); }
+        const nz = noise(c, sn, { to: rattle, filter: 'bandpass', f: 380, q: 3.5, sweep: { f: 260, t: 0.18 } });
+        start([nz, am, ...(bias ? [bias] : [])], sn, 0.22);
+    },
     // the match is on: a low bell struck twice
     begin(c, t) {
         for (const dt of [0, 0.42]) {
