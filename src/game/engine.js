@@ -268,19 +268,27 @@ export function makeRng(seed = Math.floor(Math.random() * 100000)) {
 
 // ── Card generation ─────────────────────────────────────────────────────────
 
+// Every word a prompt accepts. A walk over the whole encyclopedia, so it is
+// worked out once per prompt and kept: the data does not change in a session.
+const poolCache = new Map();
 function targetPool(prompt) {
+    const key = `${prompt.type}:${prompt.val}`;
+    const hit = poolCache.get(key);
+    if (hit) return hit;
     const { megaDB, Encyclopedia } = buildIndex();
     const pool = [];
     if (prompt.type === 'cat') {
-        if (megaDB[prompt.val]) pool.push(...megaDB[prompt.val]);
+        const have = new Set();
+        for (const w of megaDB[prompt.val] || []) if (!have.has(w)) { have.add(w); pool.push(w); }
         for (const w in Encyclopedia) {
-            if (Encyclopedia[w].categories.includes(prompt.val) && !pool.includes(w)) pool.push(w);
+            if (!have.has(w) && Encyclopedia[w].categories.includes(prompt.val)) { have.add(w); pool.push(w); }
         }
     } else {
         for (const w in Encyclopedia) {
             if (Encyclopedia[w].tags.includes(prompt.val)) pool.push(w);
         }
     }
+    poolCache.set(key, pool);
     return pool;
 }
 
@@ -743,6 +751,23 @@ export function suggestFor(card, word) {
 // category that passes the rule). Every decoy is confirmed wrong by checkWord,
 // so a word that happens to belong to both categories is never offered as a
 // trap. Shuffled with the run's rng, so a seeded run deals the same options.
+// A prompt's words a player knows: its curated common list where it has one, else all of them. Kept per prompt.
+const everydayCache = new Map();
+function everydayWords(p) {
+    const key = `${p.type}:${p.val}`;
+    if (everydayCache.has(key)) return everydayCache.get(key);
+    const curated = commonWordsMap[p.val] || moreCommon[p.val] || popCommon[p.val];
+    const pool = targetPool(p);
+    let out = pool;
+    if (curated) {
+        const known = new Set(curated);
+        const common = pool.filter((w) => known.has(w.toLowerCase().trim()));
+        if (common.length >= 6) out = common;
+    }
+    everydayCache.set(key, out);
+    return out;
+}
+
 export function optionsFor(card, rng, n = 4) {
     const target = card.target.toLowerCase().trim();
     const seen = new Set([target]);
@@ -751,23 +776,28 @@ export function optionsFor(card, rng, n = 4) {
         const len = clean(c).length;
         return len >= 3 && len <= 11 && !c.includes('-') && !seen.has(c) && !checkWord(card, c)?.ok;
     };
+    // A random usable word from a list. Checking a word is the costly part, so
+    // words are drawn at random and checked one by one; only a list that keeps
+    // turning up answers and repeats is filtered whole.
     const pick = (list) => {
-        const fresh = list.filter(usable);
-        if (!fresh.length) return null;
-        const w = fresh[Math.floor(rng() * fresh.length)].toLowerCase().trim();
+        let w = null;
+        for (let i = 0; i < 24 && list.length && !w; i++) {
+            const c = list[Math.floor(rng() * list.length)];
+            if (usable(c)) w = c;
+        }
+        if (!w) {
+            const fresh = list.filter(usable);
+            if (!fresh.length) return null;
+            w = fresh[Math.floor(rng() * fresh.length)];
+        }
+        w = w.toLowerCase().trim();
         seen.add(w);
         return w;
     };
     // Decoys should be words a player knows - "cerastes" is a snake, but as a
     // decoy it is just noise - so each category's curated common list is
     // preferred, and the whole pool is the fallback.
-    const everyday = (p) => {
-        const curated = commonWordsMap[p.val] || moreCommon[p.val] || popCommon[p.val];
-        const pool = targetPool(p);
-        if (!curated) return pool;
-        const common = pool.filter((w) => curated.includes(w.toLowerCase().trim()));
-        return common.length >= 6 ? common : pool;
-    };
+    const everyday = everydayWords;
     const same = everyday(card.prompt);
     const letter = card.letter.toLowerCase();
     const others = PROMPTS.filter((p) => p.val !== card.prompt.val);
