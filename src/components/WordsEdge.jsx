@@ -7,7 +7,7 @@ import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
 import { stand, STANDS_PER_RUN } from '../game/sage';
-import { setIntensity, dipScore } from '../lib/score';
+import { setIntensity, dipScore, holdScore } from '../lib/score';
 import { play } from '../lib/sfx';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
@@ -54,6 +54,11 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const compact = false; const notice = null;
     const fools = mode === 'fools';
     const [phase, setPhase] = useState('ready'); // ready | playing | over
+    // A paused run: the clock stops and the card is covered, so a pause is a
+    // break, not free thinking time. Switching away (another tab, a locked
+    // phone) pauses it too.
+    const [paused, setPaused] = useState(false);
+    const pausedAt = useRef(0);
     const [score, setScore] = useState(START_SCORE);
     const [cleared, setCleared] = useState(0);
     const [card, setCard] = useState(null);
@@ -137,12 +142,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             fastestClear: null, solvedAtFloor: false, threeRuleClears: 0, outOnMultiplier: 0,
             before: history(),
         };
+        setPaused(false); holdScore(false);
         setPhase('playing');
         deal(0);
     }, [deal]);
 
     const finish = useCallback(() => {
         setPhase('over');
+        setPaused(false); holdScore(false);
         if (fools) { dipScore(2.4); play('laugh'); } // the fool has the last laugh
         onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
         setCard(null);
@@ -165,10 +172,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     // the drain moves to the score itself: sit on a card and what you have
     // banked starts to go, until you answer, skip, or reach zero.
     const [bleeding, setBleeding] = useState(false);
+    useEffect(() => { setBleeding(false); }, [card]);
     useEffect(() => {
-        if (phase !== 'playing' || !card) return undefined;
+        if (phase !== 'playing' || !card || paused) return undefined;
         const step = card.multiplier;
-        setBleeding(false);
         const id = setInterval(() => {
             setValue((v) => {
                 if (v > step) return v - step;
@@ -178,7 +185,38 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             });
         }, tickMsFor(card.multiplier, cleared));
         return () => clearInterval(id);
-    }, [phase, card, cleared]);
+    }, [phase, card, cleared, paused]);
+
+    const pause = useCallback(() => {
+        if (phase !== 'playing' || paused) return;
+        pausedAt.current = performance.now();
+        setPaused(true);
+        holdScore(true);
+        play('toll');
+    }, [phase, paused]);
+    const resume = useCallback(() => {
+        if (!paused) return;
+        // the time away does not count against the card's clear time
+        dealtAt.current += performance.now() - pausedAt.current;
+        setPaused(false);
+        holdScore(false);
+    }, [paused]);
+    // away from the game (another tab, another app, a locked phone): pause
+    useEffect(() => {
+        if (phase !== 'playing') return undefined;
+        const onVis = () => { if (document.hidden) pause(); };
+        document.addEventListener('visibilitychange', onVis);
+        return () => document.removeEventListener('visibilitychange', onVis);
+    }, [phase, pause]);
+    // Escape pauses and resumes
+    useEffect(() => {
+        if (phase !== 'playing') return undefined;
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); if (paused) resume(); else pause(); } };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [phase, paused, pause, resume]);
+    // leaving the screen mid-pause must not leave the score held down
+    useEffect(() => () => holdScore(false), []);
 
     // The score grows with the run: cards cleared, the multiplier tier, and a lift while bleeding.
     useEffect(() => {
@@ -193,8 +231,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     cardRef.current = card;
 
     useEffect(() => {
-        if (phase === 'playing' && autoFocus) inputRef.current?.focus();
-    }, [phase, card, autoFocus]);
+        if (phase === 'playing' && !paused && autoFocus) inputRef.current?.focus();
+    }, [phase, card, autoFocus, paused]);
 
     const reject = (text, canOverride, suggest = null) => {
         play('wrong');
@@ -320,7 +358,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     };
     // 1-4 on the keyboard pick the options
     useEffect(() => {
-        if (!fools || phase !== 'playing') return undefined;
+        if (!fools || phase !== 'playing' || paused) return undefined;
         const onKey = (e) => { const k = Number(e.key); if (k >= 1 && k <= options.length) pickOption(options[k - 1]); };
         window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
     });
@@ -413,7 +451,21 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     </div>
                     <div className={`font-heading text-2xl font-bold leading-tight ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
-                <div className="ml-auto text-right">
+                <button
+                    type="button"
+                    onClick={paused ? resume : pause}
+                    aria-label={paused ? 'Resume the run' : 'Pause the run'}
+                    aria-pressed={paused}
+                    title={paused ? 'Resume (Esc)' : 'Pause (Esc)'}
+                    className="mx-auto flex h-11 w-11 items-center justify-center border border-surfaceLight text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
+                >
+                    {paused ? (
+                        <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden="true" shapeRendering="crispEdges"><path d="M3 1h2v1h2v2h2v4H7v2H5v1H3z" fill="currentColor" /></svg>
+                    ) : (
+                        <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden="true" shapeRendering="crispEdges"><path d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor" /></svg>
+                    )}
+                </button>
+                <div className="text-right">
                     <div className="flex items-center justify-end gap-2">
                         {card.multiplier > 1 && (
                             // keyed on the multiplier so a new tier remounts it and it glitches in
@@ -427,6 +479,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 </div>
             </TopBand>
 
+            {paused ? (
+                <div className="flex min-h-[22rem] flex-col items-center justify-center text-center" role="dialog" aria-labelledby="paused-title">
+                    <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
+                    <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
+                    <button type="button" onClick={resume} autoFocus className="monolithic-btn is-primary mt-8 w-full max-w-[18rem] px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Resume</button>
+                    <button type="button" onClick={quit} className="mt-3 w-full max-w-[18rem] border border-surfaceLight px-6 py-4 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary">Quit the run</button>
+                </div>
+            ) : (<>
             {/* The card */}
             <div className="text-center">
                 <div className="font-heading font-bold tracking-tight text-3xl sm:text-4xl">
@@ -551,6 +611,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     )}
                 </div>
             </div>
+            </>)}
         </div>
         );
     }

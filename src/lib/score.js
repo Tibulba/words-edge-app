@@ -233,6 +233,9 @@ function tick() {
 
 /* Start the score (after the gate; silent if sound is off or locked). `mode` is 'rite' (a run, a duel) or 'fools'. */
 let starting = false;
+let held = false;   // a paused run: the score waits, low
+const HELD = 0.3;
+const topFor = (mode) => (mode === 'fools' ? 0.85 : LEVEL) * (held ? HELD : 1);
 let want = null; // the score the page asked for last; a stop clears it
 export async function startScore(mode = 'rite') {
     if (run && run.mode !== mode) stopScore(0.8);
@@ -256,7 +259,7 @@ export async function startScore(mode = 'rite') {
     run = built;
     const now = g.ctx.currentTime;
     run.bus.gain.setValueAtTime(0, now);
-    run.bus.gain.linearRampToValueAtTime(mode === 'fools' ? 0.85 : LEVEL, now + (mode === 'fools' ? 1.2 : 2.5));
+    run.bus.gain.linearRampToValueAtTime(topFor(mode), now + (mode === 'fools' ? 1.2 : 2.5));
     run.layers.forEach((l, i) => l.gain.setValueAtTime(level(i, intensity), now));
     if (run.mode === 'rite') { run.timer = setInterval(tick, 100); tick(); }
 }
@@ -283,12 +286,24 @@ export function stopScore(fade = 1.5) {
 export function dipScore(seconds = 2.2, to = 0.25) {
     const s = run;
     if (!s) return;
-    const t = s.ctx.currentTime, top = s.mode === 'fools' ? 0.85 : LEVEL;
+    const t = s.ctx.currentTime, top = topFor(s.mode);
     s.bus.gain.cancelScheduledValues(t);
     s.bus.gain.setValueAtTime(s.bus.gain.value, t);
     s.bus.gain.linearRampToValueAtTime(top * to, t + 0.15);
     s.bus.gain.setValueAtTime(top * to, t + seconds);
     s.bus.gain.linearRampToValueAtTime(top, t + seconds + 1.2);
+}
+
+/* Hold the score low while a run is paused (and let it back up). */
+export function holdScore(on) {
+    if (held === on) return;
+    held = on;
+    const s = run;
+    if (!s) return;
+    const t = s.ctx.currentTime;
+    s.bus.gain.cancelScheduledValues(t);
+    s.bus.gain.setValueAtTime(s.bus.gain.value, t);
+    s.bus.gain.linearRampToValueAtTime(topFor(s.mode), t + (on ? 0.4 : 1.2));
 }
 
 /* How far the player has come, 0 to 1: the layers follow over a second or two. */
