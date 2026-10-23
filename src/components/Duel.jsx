@@ -33,6 +33,34 @@ const MARKS_KEY = 'we:duel-marks';
 const readMarks = () => { try { return localStorage.getItem(MARKS_KEY) !== 'off'; } catch { return true; } };
 const writeMarks = (on) => { try { localStorage.setItem(MARKS_KEY, on ? 'on' : 'off'); } catch { /* no storage: the default stands */ } };
 
+// The host's room code, big enough to read out across a room: one tile per
+// letter (the alphabet has no I, L or O to misread), spelled out letter by
+// letter for a screen reader, with Copy and, where the device has it, Share.
+function RoomCode({ code }) {
+    const [copied, setCopied] = useState(false);
+    useEffect(() => { if (!copied) return undefined; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
+    const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); } catch { /* no clipboard: the tiles are there to read */ } };
+    const canShare = typeof navigator !== 'undefined' && !!navigator.share;
+    const share = () => navigator.share({ title: 'Words Edge duel', text: `Duel me on Words Edge. Room code: ${code}`, url: window.location.origin }).catch(() => {});
+    const spelled = code.split('').join(' ');
+    return (
+        <section aria-labelledby="room-code-label" className="mt-5 border border-accent/50 bg-surface px-4 py-5">
+            <h3 id="room-code-label" className="text-center font-data text-[12px] uppercase tracking-[0.15em] text-textPrimary">Room code</h3>
+            <p className="mt-1 text-center font-heading text-sm text-textSecondary">The other player taps Join and types it in</p>
+            <p role="img" aria-label={`Room code: ${spelled}`} className="mt-4 flex justify-center gap-2">
+                {code.split('').map((ch, i) => (
+                    <span key={i} aria-hidden="true" className="flex h-16 w-12 items-center justify-center border border-surfaceLight bg-background font-data text-[34px] leading-none text-textPrimary">{ch}</span>
+                ))}
+            </p>
+            <div className="mt-5 flex gap-2">
+                <button type="button" onClick={copy} className="monolithic-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">{copied ? 'Copied ✓' : 'Copy code'}</button>
+                {canShare && <button type="button" onClick={share} className="monolithic-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">Share</button>}
+            </div>
+            <p aria-live="polite" className="sr-only">{copied ? `Room code ${spelled} copied` : ''}</p>
+        </section>
+    );
+}
+
 function Rule({ label, value, accent = false }) {
     return (
         <div className="flex-1 px-3 py-2 text-center">
@@ -338,7 +366,7 @@ export default function Duel({ onExit }) {
             <Hint label="The duel" className="ml-2">
                 <p className="font-heading text-base leading-relaxed text-textPrimary">Two players, one card at a time. The first right word takes a shot at the other player's hidden shields. Three shields each, no points: the last one standing wins.</p>
             </Hint>
-            {kind !== 'bot' && code && <span className="ml-auto font-data text-[12px] uppercase tracking-[0.3em] text-accent">{code}</span>}
+            {kind !== 'bot' && code && <span aria-label={`Room code: ${code.split('').join(' ')}`} className="ml-auto font-data text-[16px] uppercase tracking-[0.25em] text-textPrimary">{code}</span>}
         </TopBand>
     );
     // the footer during a match: your shields, red while they stand, grey once broken
@@ -390,6 +418,7 @@ export default function Duel({ onExit }) {
                         </p>
                     </>
                 )}
+                {kind === 'host' && code && peers.length < 2 && <RoomCode code={code} />}
                 <div className="mt-6">
                     <div className="mx-auto mb-2 flex max-w-[280px] items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"><span>Your grid</span><span>{shields.length}/{SHIELDS} placed</span></div>
                     <Grid marks={placed} onPick={stage === 'place' ? toggle : null} size="max-w-[280px]" />
