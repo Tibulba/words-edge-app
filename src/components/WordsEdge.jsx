@@ -151,7 +151,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const finish = useCallback(() => {
         setPhase('over');
         setPaused(false); holdScore(false);
-        if (fools) { dipScore(2.4); play('laugh'); } // the fool has the last laugh
+        if (fools) { dipScore(1.4); play('laugh'); } // the fool has the last laugh
         onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
         setCard(null);
         const stats = run.current;
