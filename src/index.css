@@ -3,15 +3,13 @@
 @tailwind utilities;
 
 @layer base {
-    /* One black everywhere. Chrome draws screen tiles that are a single flat
-       colour by a shortcut that skips colour management on a wide-gamut Mac,
-       so a run's empty rows above and below the card showed darker than the
-       rows behind it. The layer under everything carries an invisible dither
-       (#050505 and #060606, one step apart, in a 1px checker), so no tile is
-       flat and every one is drawn the same way. */
-    html { background: #050505; color-scheme: dark; color: #EAEAEA; -webkit-text-size-adjust: 100%; }
-    body { margin: 0; min-height: 100dvh; background: #050505; font-family: "Space Grotesk", sans-serif; overscroll-behavior-y: none; }
-    body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: repeating-conic-gradient(#050505 0 25%, #060606 0 50%) 0 0 / 2px 2px; }
+    /* The page is pure black, #000. A near-black (#050505) came out at two
+       shades on a wide-gamut Mac in desktop Chrome - darker in the empty rows
+       above and below a run's card than behind it - because Chrome draws parts
+       of the screen through different colour paths. Black is the one colour
+       every path leaves alone. */
+    html { background: #000000; color-scheme: dark; color: #EAEAEA; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; min-height: 100dvh; background: #000000; font-family: "Space Grotesk", sans-serif; overscroll-behavior-y: none; }
     button { -webkit-tap-highlight-color: transparent; }
 }
 
@@ -19,7 +17,7 @@
 .outline-text { color: transparent; -webkit-text-stroke: 1.5px #6f6f6f; }
 
 /* A placeholder arcana card, in the frame the illustrated ones use */
-.arcana-frame { position: relative; background: #050505; border: 1px solid #D43C1D; box-shadow: inset 0 0 0 6px #050505, inset 0 0 0 7px rgba(212, 60, 29, 0.35); }
+.arcana-frame { position: relative; background: #000000; border: 1px solid #D43C1D; box-shadow: inset 0 0 0 6px #000000, inset 0 0 0 7px rgba(212, 60, 29, 0.35); }
 .arcana-frame::before, .arcana-frame::after { content: '✦'; position: absolute; color: #D43C1D; font-size: 12px; line-height: 1; }
 .arcana-frame::before { top: 6px; left: 8px; }
 .arcana-frame::after { bottom: 6px; right: 8px; }
@@ -28,7 +26,7 @@
    background showing round an inset face, so the line follows the cut corners too (a CSS
    border stops dead where the clip-path cuts). */
 .monolithic-btn { --cut: 10px; position: relative; isolation: isolate; border: 0; color: #EAEAEA; background: #1A1A1A; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); transition: color 0.2s, background 0.2s; }
-.monolithic-btn::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: #050505; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); transition: background 0.2s; }
+.monolithic-btn::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: #000000; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); transition: background 0.2s; }
 .monolithic-btn:hover::before, .monolithic-btn:active::before { background: #111111; }
 .monolithic-btn.is-primary { background: #D43C1D; }
 .monolithic-btn:disabled { opacity: 0.4; }
@@ -70,7 +68,7 @@
 .we-foot { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--we-foot) + max(8px, env(safe-area-inset-bottom))); padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .we-foot > * { pointer-events: auto; }
 /* what a screen puts in a band: one row, the body's width and gutters */
-.we-gate { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; width: 100%; background: #050505; padding: max(16px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.we-gate { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; width: 100%; background: #000000; padding: max(16px, env(safe-area-inset-top)) 0 max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
 /* the eye blinks now and then: a slow lid, closed for a frame */
 .we-gate-eye { animation: we-gate-blink 5.2s steps(1, end) infinite; transform-origin: 50% 50%; }
 @keyframes we-gate-blink { 0%, 91%, 100% { transform: scaleY(1); } 93%, 95% { transform: scaleY(0.12); } }
@@ -85,7 +83,7 @@
 /* The wordmark over the fumes: a wide, soft, dark halo so red type lifts off
    red haze. Two layers, since drop-shadow has no spread of its own. */
 .wordmark-shadow {
-    filter: drop-shadow(0 0 14px rgba(5, 5, 5, 0.95)) drop-shadow(0 8px 28px rgba(5, 5, 5, 0.85));
+    filter: drop-shadow(0 0 14px rgba(0, 0, 0, 0.95)) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.85));
 }
 
 /* The duel's motion. Each phase eases in rather than cutting; the window

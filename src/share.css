@@ -13,7 +13,7 @@
     position: absolute;
     inset: 1px;
     z-index: -1;
-    background: #050505;
+    background: #000000;
     clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
 }
 .slot-note-box {
@@ -25,7 +25,7 @@
 }
 .slot-note-box-inner {
     --cut: 10px;
-    background: rgba(5, 5, 5, 0.94);
+    background: rgba(0, 0, 0, 0.94);
     clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
 @keyframes slot-note-in {
