@@ -1,8 +1,36 @@
 /*
- * Words the game ACCEPTS but never builds a card around: real answers, but not
- * ones a player can be expected to reach for. A card's well-known core is the
- * first CORE_N of its category's curated list (engine.js, coreFor) minus these.
- * They still count as right when a player types them.
+ * The well-known core a card is built from (engine.js, coreFor) is the first
+ * CORE_N of a category's curated list, plus `moreCore`, minus `notCore`.
+ *
+ * moreCore: extra words everyone knows, to give a category more fair cards.
+ * They are also accepted answers.
+ */
+export const moreCore = {
+    Animals: [
+        'squirrel', 'hedgehog', 'kangaroo', 'crocodile', 'alligator', 'penguin', 'octopus', 'dolphin', 'camel', 'owl',
+        'gorilla', 'chimpanzee', 'cheetah', 'leopard', 'jaguar', 'panther', 'rhino', 'rhinoceros', 'hippopotamus', 'polar bear',
+        'grizzly bear', 'otter', 'beaver', 'badger', 'raccoon', 'skunk', 'mole', 'hamster', 'guinea pig', 'ferret',
+        'rat', 'bat', 'donkey', 'llama', 'alpaca', 'reindeer', 'moose', 'elk', 'bison', 'buffalo',
+        'antelope', 'gazelle', 'hyena', 'meerkat', 'sloth', 'lemur', 'orangutan', 'baboon', 'koala', 'wombat',
+        'platypus', 'armadillo', 'porcupine', 'tortoise', 'turtle', 'lizard', 'iguana', 'chameleon', 'gecko', 'cobra',
+        'python', 'toad', 'newt', 'seal', 'sea lion', 'walrus', 'jellyfish', 'starfish', 'crab', 'lobster',
+        'squid', 'snail', 'slug', 'worm', 'butterfly', 'moth', 'beetle', 'ladybird', 'ladybug', 'wasp',
+        'dragonfly', 'grasshopper', 'scorpion', 'parrot', 'flamingo', 'ostrich', 'peacock', 'swan', 'goose', 'turkey',
+        'pigeon', 'crow', 'robin', 'hawk', 'falcon', 'vulture', 'seagull', 'puffin', 'toucan', 'hummingbird',
+        'emu', 'yak', 'goldfish', 'salmon', 'tuna', 'orca', 'walrus', 'narwhal', 'panda', 'red panda',
+        'snow leopard', 'tapir', 'warthog', 'mongoose', 'weasel', 'stoat', 'hare', 'chinchilla', 'capybara', 'anteater',
+    ],
+    Birds: ['robin', 'sparrow', 'blackbird', 'blue tit', 'magpie', 'crow', 'raven', 'pigeon', 'dove', 'seagull', 'swan', 'goose', 'duck', 'owl', 'hawk', 'falcon', 'eagle', 'vulture', 'parrot', 'budgie', 'canary', 'flamingo', 'penguin', 'ostrich', 'emu', 'peacock', 'turkey', 'chicken', 'toucan', 'hummingbird', 'kingfisher', 'woodpecker', 'puffin', 'pelican', 'heron', 'stork', 'swallow', 'starling', 'wren', 'kiwi'],
+    Fish: ['salmon', 'tuna', 'cod', 'haddock', 'trout', 'goldfish', 'shark', 'clownfish', 'swordfish', 'catfish', 'mackerel', 'sardine', 'anchovy', 'herring', 'carp', 'pike', 'eel', 'stingray', 'piranha', 'pufferfish', 'seahorse', 'angelfish', 'guppy', 'koi', 'plaice', 'sole', 'halibut', 'barracuda', 'marlin', 'bass'],
+    Insects: ['ant', 'bee', 'wasp', 'fly', 'mosquito', 'butterfly', 'moth', 'beetle', 'ladybird', 'ladybug', 'dragonfly', 'grasshopper', 'cricket', 'cockroach', 'termite', 'flea', 'louse', 'caterpillar', 'hornet', 'bumblebee', 'firefly', 'stick insect', 'earwig', 'aphid', 'gnat', 'midge', 'locust', 'mantis', 'praying mantis', 'weevil'],
+    Reptiles: ['snake', 'lizard', 'crocodile', 'alligator', 'turtle', 'tortoise', 'gecko', 'iguana', 'chameleon', 'cobra', 'python', 'anaconda', 'rattlesnake', 'viper', 'boa', 'adder', 'komodo dragon', 'monitor lizard', 'skink', 'terrapin', 'caiman', 'gharial', 'tuatara', 'gila monster', 'mamba'],
+    Dogs: ['labrador', 'poodle', 'beagle', 'bulldog', 'boxer', 'pug', 'chihuahua', 'dachshund', 'husky', 'collie', 'spaniel', 'terrier', 'greyhound', 'whippet', 'rottweiler', 'dalmatian', 'corgi', 'shih tzu', 'pomeranian', 'doberman', 'great dane', 'golden retriever', 'german shepherd', 'labradoodle', 'cockapoo', 'jack russell', 'staffie', 'border collie', 'saint bernard', 'mastiff', 'malamute', 'samoyed', 'akita', 'shiba inu', 'french bulldog', 'yorkie', 'schnauzer', 'basset hound', 'bloodhound', 'sheepdog'],
+};
+
+/*
+ * notCore: words the game ACCEPTS but never builds a card around - real
+ * answers, but not ones a player can be expected to reach for. They still
+ * count as right when a player types them.
  */
 export const notCore = {
     Shoes: ['mule', 'mules', 'espadrille', 'plimsoll', 'plimsolls', 'galosh', 'galoshes', 'oxford', 'oxfords', 'pump', 'pumps', 'flat', 'flats', 'welly'],

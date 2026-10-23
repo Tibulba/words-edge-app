@@ -15,7 +15,7 @@ import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './m
 import { variants } from './spelling';
 import { isWord } from './lexicon';
 import { learned } from './sage';
-import { notCore } from './core';
+import { notCore, moreCore } from './core';
 
 // ── Index ───────────────────────────────────────────────────────────────────
 // megaDB: category -> word list. Encyclopedia: word -> { categories, tags }.
@@ -116,7 +116,7 @@ function buildIndex() {
     }
     // The popular deck (more3.js): popCommon is dealt from and accepted,
     // popWide only accepted, popTags for its tag prompts.
-    for (const lists of [popCommon, popWide]) {
+    for (const lists of [popCommon, popWide, moreCore]) {
         for (const key in lists) {
             if (!megaDB[key]) megaDB[key] = [];
             for (const raw of lists[key]) {
@@ -398,7 +398,8 @@ export function coreFor(prompt) {
     // a category reads its common list; a "found in" tag reads its own tag list
     const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || moreTags[prompt.val] || popTags[prompt.val] || [];
     const skip = new Set(notCore[prompt.val] || []);
-    const core = [...new Set(curated.slice(0, CORE_N).map((w) => w.toLowerCase().trim()))].filter((w) => {
+    // the curated list's famous first entries, then the extra well-known words of core.js
+    const core = [...new Set([...curated.slice(0, CORE_N), ...(moreCore[prompt.val] || [])].map((w) => w.toLowerCase().trim()))].filter((w) => {
         const len = clean(w).length;
         // up to 12 letters: dinosaurs and elements are long, and a long famous word is still famous
         return accepted.has(w) && !skip.has(w) && len >= 3 && len <= 12 && !w.includes(' ') && !w.includes('-');
