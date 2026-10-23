@@ -395,7 +395,8 @@ const coreCache = new Map();
 export function coreFor(prompt) {
     if (coreCache.has(prompt.val)) return coreCache.get(prompt.val);
     const accepted = new Set(targetPool(prompt).map((w) => w.toLowerCase().trim()));
-    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || [];
+    // a category reads its common list; a "found in" tag reads its own tag list
+    const curated = commonWordsMap[prompt.val] || moreCommon[prompt.val] || popCommon[prompt.val] || moreTags[prompt.val] || popTags[prompt.val] || [];
     const skip = new Set(notCore[prompt.val] || []);
     const core = [...new Set(curated.slice(0, CORE_N).map((w) => w.toLowerCase().trim()))].filter((w) => {
         const len = clean(w).length;
