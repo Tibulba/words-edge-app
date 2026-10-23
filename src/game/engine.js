@@ -13,7 +13,7 @@ import { morePrompts, moreCommon, moreTags } from './more';
 import { wideCategories, wideTags } from './more2';
 import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './more3';
 import { variants } from './spelling';
-import { isWord } from './lexicon';
+import { isWord, lexiconReady } from './lexicon';
 import { learned } from './sage';
 import { notCore, moreCore } from './core';
 
@@ -146,6 +146,28 @@ function buildIndex() {
             if (!Encyclopedia[w].tags.includes(tag)) {
                 Encyclopedia[w].tags.push(tag);
             }
+        }
+    }
+
+    // Groups that contain others: a carrot is a plant, an oak is a plant, a robin
+    // is an animal. Every word of a member category is also accepted for its group.
+    const GROUPS = {
+        Plants: ['Vegetables', 'Fruit', 'Flowers', 'Trees', 'Herbs'],
+        Animals: ['Birds', 'Fish', 'Insects', 'Reptiles', 'Dogs', 'Dinosaurs', 'Seafood'],
+    };
+    for (const [group, members] of Object.entries(GROUPS)) {
+        if (!megaDB[group]) megaDB[group] = [];
+        const have = new Set(megaDB[group].map((w) => w.toLowerCase().trim()));
+        for (const m of members) {
+            for (const raw of megaDB[m] || []) {
+                const w = raw.toLowerCase().trim();
+                if (!w || have.has(w)) continue;
+                have.add(w); megaDB[group].push(w);
+            }
+        }
+        for (const w in Encyclopedia) {
+            const cats = Encyclopedia[w].categories;
+            if (!cats.includes(group) && members.some((m) => cats.includes(m))) cats.push(group);
         }
     }
 
@@ -545,6 +567,8 @@ function inDictionary(prompt, input) {
     // words long enough that a near miss means a typo rather than a different
     // answer.
     if (budget === 0) return false;
+    // a real word is never read as a typo of another (steak is not teak, table is not sable)
+    if (lexiconReady() && !input.trim().includes(' ') && isWord(input)) return false;
     return candidates.some((c) => within(needle, c, budget));
 }
 
