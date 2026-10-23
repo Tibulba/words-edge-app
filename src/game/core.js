@@ -60,6 +60,13 @@ export const moreCore = {
         'tea', 'coffee', 'cocoa', 'sugarcane', 'tobacco', 'kelp', 'water lily', 'lotus', 'hops', 'barley', 'oats', 'flax', 'lettuce', 'cabbage', 'carrot', 'strawberry',
     ],
     Dogs: ['labrador', 'poodle', 'beagle', 'bulldog', 'boxer', 'pug', 'chihuahua', 'dachshund', 'husky', 'collie', 'spaniel', 'terrier', 'greyhound', 'whippet', 'rottweiler', 'dalmatian', 'corgi', 'shih tzu', 'pomeranian', 'doberman', 'great dane', 'golden retriever', 'german shepherd', 'labradoodle', 'cockapoo', 'jack russell', 'staffie', 'border collie', 'saint bernard', 'mastiff', 'malamute', 'samoyed', 'akita', 'shiba inu', 'french bulldog', 'yorkie', 'schnauzer', 'basset hound', 'bloodhound', 'sheepdog'],
+    Sports: [
+        'football', 'soccer', 'rugby', 'cricket', 'tennis', 'golf', 'basketball', 'baseball', 'hockey', 'netball', 'volleyball', 'handball', 'swimming', 'diving', 'athletics', 'running', 'marathon',
+        'cycling', 'rowing', 'sailing', 'surfing', 'skiing', 'snowboarding', 'skating', 'curling', 'boxing', 'wrestling', 'judo', 'karate', 'taekwondo', 'fencing', 'archery', 'shooting',
+        'polo', 'gymnastics', 'climbing', 'skateboarding', 'badminton', 'squash', 'padel', 'pickleball', 'lacrosse', 'darts', 'snooker', 'pool', 'bowling', 'bowls', 'croquet', 'rounders',
+        'dodgeball', 'triathlon', 'canoeing', 'kayaking', 'weightlifting', 'bmx', 'motocross', 'rally', 'nascar', 'hurling', 'softball', 'cheerleading', 'trampolining', 'kickboxing', 'sumo',
+        'mma', 'bobsleigh', 'luge', 'biathlon', 'decathlon', 'javelin', 'discus', 'hurdles', 'sprinting', 'frisbee', 'fishing', 'equestrian', 'showjumping', 'dressage', 'parkour', 'yoga',
+    ],
     // the thin categories, grown with names and things most people know
     Cereals: ['cornflakes', 'weetabix', 'cheerios', 'shreddies', 'frosties', 'granola', 'muesli', 'porridge', 'oats', 'bran', 'krispies', 'coco pops', 'special k', 'shredded wheat', 'lucky charms', 'froot loops', 'crunchy nut', 'oatmeal', 'cocoa puffs', 'golden grahams', 'ready brek', 'rice krispies'],
     Coffee: ['latte', 'espresso', 'cappuccino', 'americano', 'mocha', 'macchiato', 'decaf', 'instant', 'flat white', 'iced', 'black', 'frappe', 'frappuccino', 'filter', 'cortado', 'affogato', 'irish coffee', 'cold brew', 'chai', 'chai latte'],

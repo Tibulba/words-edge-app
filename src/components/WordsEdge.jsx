@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, tickMsFor, optionsFor, knownAnswers } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, optionsFor, knownAnswers } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
@@ -41,6 +41,15 @@ function Rule({ label, value, accent = false }) {
 // stays, still bleeding. Hint strikes two wrong options for half the value.
 // Fool's runs keep no score (no best, nothing to the board) and their only card
 // reward is The Fool's Cap itself, earned again.
+const OPENERS_KEY = 'we:openers';
+const OPENERS_KEPT = 60; // the early cards of the last five runs
+function readOpeners() {
+    try {
+        const v = JSON.parse(localStorage.getItem(OPENERS_KEY) || '[]');
+        return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    } catch { return []; }
+}
+
 export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type' }) {
     const compact = false; const notice = null;
     const fools = mode === 'fools';
@@ -82,9 +91,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     scoreRef.current = score;
 
     const recent = useRef([]);
+    // the early prompt + letter pairs ("val|L") of the last few runs, so each run opens differently
+    // (a seeded run is the same for everyone, so it neither reads nor writes them)
+    const openers = useRef(seed == null ? readOpeners() : []);
     const used = useRef(new Set()); // every category dealt this run, so none repeats while fresh ones remain
     const deal = useCallback((clearedCount) => {
-        const next = drawCard(rng.current, clearedCount, recent.current, { score: scoreRef.current, used: used.current });
+        const next = drawCard(rng.current, clearedCount, recent.current, { score: scoreRef.current, used: used.current, openers: openers.current });
+        if (seed == null && clearedCount < EARLY_CARDS) {
+            openers.current = [...openers.current, `${next.prompt.val}|${next.letter}`].slice(-OPENERS_KEPT);
+            try { localStorage.setItem(OPENERS_KEY, JSON.stringify(openers.current)); } catch { /* private mode: this run only */ }
+        }
         used.current.add(next.prompt.val + (next.hard ? ':hard' : ''));
         // Crossing a rule threshold is the moment the run pays out: mark it so
         // the screen can make a beat of it, and record the high-water multiplier
@@ -107,7 +123,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setHint(null);
         setHintUsed(false);
         dealtAt.current = performance.now();
-    }, [fools]);
+    }, [fools, seed]);
 
     const start = useCallback(() => {
         rng.current = makeRng(seed ?? undefined); recent.current = []; used.current = new Set();

@@ -317,7 +317,9 @@ export function multiplierFor(constraintCount) {
 // drift. Smoothing this would be the wrong fix: the step IS the reward. The
 // gaps double (8, then 16) so the time between jumps feels exponential too.
 
-export const WARMUP_CARDS = 5;  // tier-1 prompts, STARTS WITH, no extra rules
+const WARMUP_MEMORY = 12;   // the first card of a run skips the prompts of the last run's early cards
+export const WARMUP_CARDS = 5;
+export const EARLY_CARDS = 12;   // the stretch of a run that steers clear of the last few runs' pairs  // tier-1 prompts, STARTS WITH, no extra rules
 export const RULE_2_AT = 8;     // second rule, 5x
 export const RULE_3_AT = 16;    // third rule, 25x
 
@@ -373,15 +375,26 @@ export function tickMsFor(multiplier, cardsCleared = 0) {
 // game asks anything of them: a tier-1 category, always STARTS WITH, and a
 // letter with at least two well-known answers, so the first thing that comes
 // to mind is usually right. No extra constraints.
-function drawWarmupCard(rng, recent = []) {
+// The opening cards. Variety matters most here (they are what a player sees
+// every single run), so: a tier-1 prompt not opened with lately, and a first
+// letter drawn evenly from every letter with at least WARMUP_ANSWERS short,
+// well-known answers, skipping prompt + letter pairs the last few runs began
+// with. `history` is those pairs ("val|L"), newest last; the screen keeps it.
+function drawWarmupCard(rng, recent = [], history = [], first = false) {
     const easy = PROMPTS.filter((p) => tierOf(p) === 1);
-    // a tier-1 prompt and a first letter with at least WARMUP_ANSWERS well-known answers
-    for (let attempt = 0; attempt < 12; attempt++) {
-        const prompt = pickPrompt(rng, easy, recent);
-        const core = coreFor(prompt).filter((w) => w.length <= 7);
+    const pairs = new Set(history);
+    // the first card also stays off the prompts the last run opened with
+    const lately = first ? new Set(history.slice(-WARMUP_MEMORY).map((h) => h.split('|')[0])) : new Set();
+    const pool = easy.filter((p) => !lately.has(p.val));
+    for (let attempt = 0; attempt < 16; attempt++) {
+        const prompt = pickPrompt(rng, pool.length ? pool : easy, recent);
+        const core = coreFor(prompt).filter((w) => w.length <= 8);
         const byLetter = {};
         for (const w of core) (byLetter[w[0]] ||= []).push(w);
-        const letters = Object.keys(byLetter).filter((l) => byLetter[l].length >= WARMUP_ANSWERS);
+        let letters = Object.keys(byLetter).filter((l) => byLetter[l].length >= WARMUP_ANSWERS);
+        const unseen = letters.filter((l) => !pairs.has(`${prompt.val}|${l.toUpperCase()}`));
+        if (unseen.length) letters = unseen;
+        else if (attempt < 8) continue; // every letter of this prompt opened lately: try another prompt
         if (!letters.length) continue;
         const letter = letters[Math.floor(rng() * letters.length)];
         const options = byLetter[letter];
@@ -399,7 +412,7 @@ function drawWarmupCard(rng, recent = []) {
 }
 
 export function drawCard(rng, cardsCleared = 0, recent = [], opts = {}) {
-    if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng, recent);
+    if (cardsCleared < WARMUP_CARDS) return drawWarmupCard(rng, recent, opts.openers || [], cardsCleared === 0);
     return drawStandardCard(rng, cardsCleared, recent, opts);
 }
 
@@ -468,7 +481,7 @@ export function knownAnswers(card) {
     return coreFor(card.prompt, !!card.hard).filter((w) => fits(w, card.rule, card.letter.toLowerCase(), card.constraints));
 }
 
-function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = null } = {}) {
+function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = null, openers = [] } = {}) {
     const wantRun = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
     // The deck: the categories this stage admits, fresh ones first (none repeats
     // in a run while another is left). Knowledge categories come at their
@@ -490,10 +503,12 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
     let best = null;   // the roomiest card with every rule the run has earned
     let short = null;  // fallback: a card with fewer rules
 
+    // early on, skip the prompt + letter pairs the last few runs already had
+    const seenPairs = cardsCleared < EARLY_CARDS ? new Set(openers) : null;
     let lastPrompt = null;
     for (let attempt = 0; attempt < 48; attempt++) {
         // a new prompt every few attempts, so one thin category cannot stall the deal
-        const prompt = attempt % 4 === 0 ? pickPrompt(rng, deck, recent) : (lastPrompt || pickPrompt(rng, deck, recent));
+        const prompt = attempt % 4 === 0 || !lastPrompt ? pickPrompt(rng, deck, recent) : lastPrompt;
         lastPrompt = prompt;
         const knowledge = KNOWLEDGE.has(prompt.val);
         const want = knowledge ? Math.min(1, wantRun) : wantRun;
@@ -501,13 +516,29 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
         const need = hard && knowledge ? MIN_ANSWERS_KNOWLEDGE : want >= 2 ? MIN_ANSWERS_HARD : MIN_ANSWERS;
         const core = coreFor(prompt, hard);
         if (core.length < need) continue;
-        const target = core[Math.floor(rng() * core.length)];
-
         // Letter rule: slides from all STARTS WITH toward half as the run goes on.
         const rule = pickRule(rng, cardsCleared);
-        const letters = target.replace(/[^a-z]/g, '');
-        let letter = rule.id === 'start' ? target[0] : rule.id === 'end' ? target[target.length - 1] : letters[Math.floor(rng() * letters.length)];
-        letter = (letter || 'a');
+        let target, letter;
+        if (rule.id === 'start' || rule.id === 'end') {
+            // the letter first, evenly among those with enough well-known answers, then a
+            // target under it (picking the target first lets a big letter, like C for
+            // vegetables, win most deals)
+            const at = (w) => (rule.id === 'start' ? w[0] : w[w.length - 1]);
+            const byLetter = {};
+            for (const w of core) (byLetter[at(w)] ||= []).push(w);
+            let open = Object.keys(byLetter).filter((l) => byLetter[l].length >= need);
+            const unseen = seenPairs ? open.filter((l) => !seenPairs.has(`${prompt.val}|${l.toUpperCase()}`)) : open;
+            if (unseen.length) open = unseen;
+            else if (seenPairs && attempt < 24) { lastPrompt = null; continue; } // a one-letter category the last runs already had: another prompt
+            if (!open.length) continue;
+            letter = open[Math.floor(rng() * open.length)];
+            const under = byLetter[letter];
+            target = under[Math.floor(rng() * under.length)];
+        } else {
+            target = core[Math.floor(rng() * core.length)];
+            const letters = target.replace(/[^a-z]/g, '');
+            letter = letters[Math.floor(rng() * letters.length)] || 'a';
+        }
         // the same rule and letter as the card before: try again
         if (last && last.rule?.id === rule.id && last.letter === letter.toUpperCase()) continue;
 
@@ -535,7 +566,7 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
         const multiplier = multiplierFor(knowledge ? Math.max(constraints.length, wantRun) : constraints.length);
         const card = { prompt, rule, letter: letter.toUpperCase(), constraints, target, multiplier, known: pool.length, hard };
         if (constraints.length === want) {
-            if (pool.length >= need + ROOMY) return card;          // roomy: take it
+            if (pool.length >= need + (want ? ROOMY : 0)) return card; // roomy (a plain letter card's floor is choice enough): take it
             if (!best || pool.length > best.known) best = card;     // tight: keep looking a little
             continue;
         }
@@ -594,7 +625,8 @@ function inDictionary(prompt, input) {
     const matchOne = (candidate, n) =>
         candidate === n ||
         (n.endsWith('s') && candidate === n.slice(0, -1)) ||
-        candidate + 's' === n;
+        candidate + 's' === n ||
+        candidate === n + 's' || candidate === n + 'es'; // "sprint" for a listed "sprints"
     const matches = (candidate) => needles.some((n) => matchOne(candidate, n));
 
     // Gather this prompt's candidates once, so the exact pass and the fuzzy
