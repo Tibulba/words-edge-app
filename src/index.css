@@ -3,8 +3,14 @@
 @tailwind utilities;
 
 @layer base {
-    html { background: #050505; color: #EAEAEA; -webkit-text-size-adjust: 100%; }
-    body { margin: 0; font-family: "Space Grotesk", sans-serif; overscroll-behavior-y: none; }
+    /* One black, painted three ways so no part of the screen can differ. Desktop
+       Chrome on a wide-gamut Mac draws the root's background through a
+       different colour path from painted content, so #050505 came out darker
+       above and below a run's card than behind it. The body and a full-screen
+       layer under everything paint it too, through the same path as the rest. */
+    html { background: #050505; color-scheme: dark; color: #EAEAEA; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; min-height: 100dvh; background: #050505; font-family: "Space Grotesk", sans-serif; overscroll-behavior-y: none; }
+    body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: #050505; pointer-events: none; }
     button { -webkit-tap-highlight-color: transparent; }
 }
 
