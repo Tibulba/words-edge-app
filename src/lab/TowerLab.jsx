@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createTowerScene, CELL, OMEN } from '../tower/towerScene';
 import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
-import { drawCard, checkWord, makeRng, tickMsFor, knownAnswers, optionsFor } from '../game/engine';
+import { drawCard, checkWord, makeRng, tickMsFor, knownAnswers, optionsFor, rulesInOrder } from '../game/engine';
 import { loadLexicon } from '../game/lexicon';
 import { byId as arcanaById } from '../game/arcana';
 import { play, unlock, soundOn } from '../lib/sfx';
@@ -344,7 +344,8 @@ export default function TowerLab() {
         const scene = createTowerScene(canvasRef.current, {
             onZap: () => lab.tower('zap'),
             onFall: (dur, floating) => { if (!floating) { lab.tower('fall', { dur }); return lab.tower('rip', { dur }); } lab.tower('chute'); lab.tower('whistle', { dur }); },
-            onOver: () => { const g = G.current; g.landed = true; if (g.fool) lab.game('laugh'); else lab.tower('ground'); lab.sync(); g.again = setTimeout(() => { if (live.current.auto && G.current === g) lab.start(); }, 6500); },
+            onGround: () => lab.tower('splat'),
+            onOver: () => { const g = G.current; g.landed = true; if (g.fool) lab.game('laugh'); lab.sync(); g.again = setTimeout(() => { if (live.current.auto && G.current === g) lab.start(); }, 6500); },
         });
         sceneRef.current = scene;
         // the browser keeps sound asleep until a gesture: the first click or key wakes it
@@ -407,8 +408,7 @@ export default function TowerLab() {
                             <div>
                                 <div className="text-center"><div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl'}`}>{v.card.prompt.label}</div></div>
                                 <div className={`flex gap-2 ${tight ? 'mt-1' : foolish ? 'mt-3' : 'mt-5'}`}>
-                                    <Rule label={v.card.rule.label} value={v.card.letter} accent tight={tight} />
-                                    {v.card.constraints.map((c) => <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} tight={tight} />)}
+                                    {rulesInOrder(v.card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} tight={tight} />)}
                                 </div>
                                 {foolish ? (
                                     /* Fool's mode: the four options, as the game lays them out; each is a block on the hoist below */
@@ -450,8 +450,7 @@ export default function TowerLab() {
                         ) : v?.phase === 'intro' && (
                             /* the countdown: three stones of footing, in step with the scene */
                             <div className="flex h-full flex-col items-center justify-center text-center" role="status" aria-live="polite">
-                                <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">Lay the footing</p>
-                                <div key={v.count} className={`glitch-in mt-2 font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{v.count}</div>
+                                <div key={v.count} className={`glitch-in font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{v.count}</div>
                             </div>
                         )}
                     </div>
@@ -463,7 +462,6 @@ export default function TowerLab() {
                             <div className="glitch-in pointer-events-auto w-full px-8 py-16 text-center" style={{ background: 'radial-gradient(closest-side, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.86) 50%, rgba(0,0,0,0) 100%)' }}>
                                 <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{foolish ? 'The folly stood at' : 'The tower stood at'}</p>
                                 <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={foolish ? v.cleared : v.peak} /></div>
-                                <p className="mt-3 font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{foolish ? 'storeys · no score is kept' : v.cleared ? `cubits · ${v.cleared} ${v.cleared === 1 ? 'word' : 'words'} laid` : 'cubits · not a word laid'}</p>
                                 <button type="button" onClick={() => lab.start()} className="monolithic-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Build again</button>
                             </div>
                         </div>

@@ -86,7 +86,7 @@ const SFX = {
             const g = c.createGain();
             g.gain.setValueAtTime(0.0001, t);
             g.gain.setValueCurveAtTime(Float32Array.from({ length: 32 }, (_, i) => peak * (i / 31) ** shape), t, dur);
-            g.gain.setValueAtTime(0, t + dur);
+            g.gain.setValueAtTime(0, t + dur + 0.005); // (a hair after the curve: on the curve's last sample Chrome calls it an overlap and throws)
             g.connect(m);
             return g;
         };
@@ -163,10 +163,17 @@ const SFX = {
         o.connect(g);
         o.start(t); o.stop(t + dur + 0.05); lfo.start(t); lfo.stop(t + dur + 0.05);
     },
-    // the ground
-    ground(c, m, t) {
-        tone(c, env(c, m, t, { a: 0.003, d: 0.5, peak: 0.7 }), t, 0.52, { f: 58, sweep: 28 });
-        noise(c, env(c, m, t, { a: 0.002, d: 0.14, peak: 0.25 }), t, 0.18, { f: 500, sweep: 140 });
+    // the ground, in a run: not stone - something soft hitting it hard. The thud with the whole fall in it, a wet
+    // burst that shuts down fast, a squelch under that with a slide in it, and the drops landing after, one by one
+    splat(c, m, t) {
+        tone(c, env(c, m, t, { a: 0.003, d: 0.45, peak: 0.9 }), t, 0.48, { f: 74, sweep: 24 });                                           // the thud
+        noise(c, env(c, m, t, { a: 0.002, d: 0.2, peak: 0.7 }), t, 0.24, { f: 2600, q: 0.8, sweep: 150 });                                 // the burst
+        noise(c, env(c, m, t + 0.01, { a: 0.004, d: 0.18, peak: 0.55 }), t + 0.01, 0.22, { filter: 'bandpass', f: 760, q: 1.8, sweep: 160 }); // the squelch
+        tone(c, env(c, m, t + 0.005, { a: 0.004, d: 0.15, peak: 0.28 }), t + 0.005, 0.17, { type: 'triangle', f: 440, sweep: 55 });         // the give: a slide down
+        for (let i = 0; i < 7; i++) { // the drops
+            const at = t + 0.12 + Math.random() * 0.45, f = 900 + Math.random() * 1600;
+            noise(c, env(c, m, at, { a: 0.001, d: 0.03 + Math.random() * 0.03, peak: 0.18 + Math.random() * 0.2 }), at, 0.07, { filter: 'bandpass', f, q: 4, sweep: f * 0.5 });
+        }
     },
 };
 

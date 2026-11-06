@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, optionsFor, knownAnswers } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, optionsFor, knownAnswers, rulesInOrder } from '../game/engine';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection, newArcana } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
@@ -488,7 +488,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         screen = <p className="sr-only" role="status">The run is over.</p>;
     } else if (phase === 'over' && tower && ending === 'score') {
         // The builder is down: the score, in the middle of the screen, over the scene. No box - a soft dark pool
-        // behind the words, so the tower and the stars still show round it. The cards are a step further on.
+        // behind the words, so the tower and the stars still show round it. One line and the number; the cards
+        // are a step further on. (In Fool's mode the number is the storeys: the score isn't kept.)
         const peak = run.current?.peak ?? score;
         const says = fools ? (walked ? 'The folly stands at' : 'The folly stood at') : walked ? 'The tower stands at' : 'The tower stood at';
         screen = (
@@ -496,9 +497,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <div className="glitch-in pointer-events-auto w-full max-w-[520px] px-8 py-16 text-center" style={{ background: 'radial-gradient(closest-side, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.86) 50%, rgba(0,0,0,0) 100%)' }}>
                     <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{says}</p>
                     <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={fools ? cleared : peak} /></div>
-                    <p className="mt-3 font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">
-                        {fools ? `${cleared === 1 ? 'storey' : 'storeys'} · the score isn't kept` : cleared ? `cubits · ${cleared} ${cleared === 1 ? 'word' : 'words'} laid` : 'cubits · not a word laid'}
-                    </p>
                     <div className="mt-8 flex flex-wrap justify-center gap-3">
                         <button onClick={() => setEnding('full')} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Your card</button>
                         <button onClick={start} className="border border-surfaceLight bg-background px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary">Again</button>
@@ -590,20 +588,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] border border-surfaceLight px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit the run</button>
                 </div>
             ) : !card ? (
-                /* the countdown: three stones of footing, in step with the scene */
+                /* the countdown: three stones of footing, in step with the scene. Just the number */
                 <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[12rem]' : 'min-h-[18rem]'}`} role="status" aria-live="polite">
-                    <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">Lay the footing</p>
-                    <div key={count} className={`glitch-in mt-2 font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{count || ''}</div>
+                    <div key={count} className={`glitch-in font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{count || ''}</div>
                 </div>
             ) : (<>
             <div className="text-center">
                 <div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>{card.prompt.label}</div>
             </div>
             <div className={`flex gap-2 ${tight ? 'mt-1' : fools ? 'mt-3' : 'mt-5'}`}>
-                <Rule label={card.rule.label} value={card.letter} accent tight={tight} />
-                {card.constraints.map((c) => (
-                    <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} tight={tight} />
-                ))}
+                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} tight={tight} />)}
             </div>
 
             {fools ? (
@@ -738,10 +732,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             </div>
 
             <div className="mt-5 flex gap-2">
-                <Rule label={card.rule.label} value={card.letter} accent />
-                {card.constraints.map((c) => (
-                    <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} />
-                ))}
+                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} />)}
             </div>
 
             {/* Entry: the four options in Fool's mode, the input otherwise */}

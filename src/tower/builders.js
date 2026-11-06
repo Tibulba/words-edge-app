@@ -17,7 +17,6 @@ const POSES = {
     a: { head: 0, rows: ['...sss...', '...sss...', '...sss...', '..ttttt..', '.t.ttt.t.', '.t.ttt.t.', '...ttt...', '...l.l...', '...l.l...', '..ll.ll..'] },
     b: { head: 0, rows: ['...sss...', '...sss...', '...sss...', '..ttttt..', '.ttttttt.', '...ttt...', '...ttt...', '...l.l...', '...l.l...', '..ll.ll..'] },
     scared: { head: 0, rows: ['.t.sss.t.', '.t.sss.t.', '.t.sss.t.', '..ttttt..', '...ttt...', '...ttt...', '...ttt...', '...l.l...', '..l...l..', '.ll...ll.'] },
-    sat: { head: 3, rows: ['.........', '.........', '.........', '...sss...', '...sss...', '...sss...', '..ttttt..', '.ttttttt.', '..ttttt..', '.lll.lll.'] },
 };
 const ROBE = ['..ttttt..', '..ttttt..', '.ttttttt.']; // in place of the legs, standing
 const PAD = 6;                 // rows kept above the head, for hats and what is held high
@@ -67,7 +66,7 @@ function compose(look, poseName) {
     const pose = POSES[poseName] || POSES.a;
     const grid = Array.from({ length: BUILDER_H }, () => Array(BUILDER_W).fill('.'));
     const put = (x, y, ch) => { if (ch !== '.' && x >= 0 && x < BUILDER_W && y >= 0 && y < BUILDER_H) grid[y][x] = ch; };
-    const rows = look.robe && poseName !== 'sat' ? [...pose.rows.slice(0, 7), ...ROBE] : pose.rows;
+    const rows = look.robe ? [...pose.rows.slice(0, 7), ...ROBE] : pose.rows;
     rows.forEach((line, r) => { for (let c = 0; c < BUILDER_W; c++) put(c, PAD + r, line[c] === '.' ? '.' : look.ink[line[c]]); });
     const hy = PAD + pose.head;
     (look.face || []).forEach((line, r) => { for (let c = 0; c < 3; c++) put(3 + c, hy + r, line[c]); });
@@ -95,6 +94,26 @@ export function drawBuilder(ctx, lookId, poseName, x, feetY, { flip = false, bon
             ctx.fillStyle = bone ? INK.b : INK[line[c]];
             ctx.fillRect(x + c, feetY - BUILDER_H + r, 1, 1);
         }
+    }
+}
+
+/*
+ * The builder flattened on the ground, feet at `feetY`: two rows. The bottom row is whatever was lowest in
+ * each column, spread a cell wider each side; the top row is whatever was uppermost - the hat, or the head -
+ * so a look is still told apart in the smear. (A look that hangs upside down comes down on its head.)
+ */
+export function drawCrushed(ctx, lookId, x, feetY) {
+    const look = BY_ID[lookId] || LOOKS[0];
+    const { grid } = compose(look, 'b');
+    for (let c = 0; c < BUILDER_W; c++) {
+        let top = null, bottom = null;
+        for (let r = 0; r < BUILDER_H; r++) if (grid[r][c] !== '.') { top ??= grid[r][c]; bottom = grid[r][c]; }
+        if (top == null) continue;
+        if (look.flip) [top, bottom] = [bottom, top];
+        ctx.fillStyle = INK[bottom];
+        ctx.fillRect(x + c + (c < 4 ? -1 : c > 4 ? 1 : 0), feetY - 1, 1, 1);
+        if (c === 3 || c === 5) ctx.fillRect(x + c, feetY - 1, 1, 1);
+        if (top !== bottom || c % 2 === 0) { ctx.fillStyle = INK[top]; ctx.fillRect(x + c, feetY - 2, 1, 1); }
     }
 }
 

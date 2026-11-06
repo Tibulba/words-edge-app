@@ -28,6 +28,14 @@ export function loadLexicon() {
 
 export const lexiconReady = () => !!words;
 
+/* Stricter than isWord: the word itself, or its plural's stem, in the lexicon - no other spellings (which
+   can land on an obscure entry: "potatoe" is not a word because "potate" is). Benefit of the doubt until loaded. */
+export function inLexicon(raw) {
+    if (!words) return true;
+    const w = squash(raw);
+    return !!w && (words.has(w) || (w.endsWith('s') && words.has(w.slice(0, -1))) || (w.endsWith('es') && words.has(w.slice(0, -2))));
+}
+
 const squash = (w) => w.toLowerCase().replace(/[^a-z' ]/g, '').replace(/'/g, '').trim();
 
 /* True if the word (or one of its spellings) is in the lexicon; a phrase counts if every word in it does. */

@@ -30,7 +30,8 @@ const TowerStage = forwardRef(function TowerStage({ look = 'mason', stageTop = 0
             onFall: (dur, floating) => {
                 if (floating) { towerSound('chute'); towerSound('whistle', { dur }); } else { towerSound('fall', { dur }); towerSound('rip', { dur }); }
             },
-            onOver: () => { const r = run.current; if (r.fool) play('laugh'); else towerSound('ground'); r.onLanded?.(); },
+            onOver: () => { const r = run.current; if (r.fool) play('laugh'); r.onLanded?.(); },
+            onGround: () => towerSound('splat'),
         });
         scene.current = s;
         const ro = new ResizeObserver(() => s.resize());

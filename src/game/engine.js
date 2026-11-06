@@ -13,7 +13,7 @@ import { morePrompts, moreCommon, moreTags } from './more';
 import { wideCategories, wideTags } from './more2';
 import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './more3';
 import { variants } from './spelling';
-import { isWord, lexiconReady } from './lexicon';
+import { isWord, inLexicon, lexiconReady } from './lexicon';
 import { learned } from './sage';
 import { notCore, moreCore, moreCoreTags, famousCore } from './core';
 
@@ -584,6 +584,19 @@ function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = nu
     return best || short || drawWarmupCard(rng, recent);
 }
 
+// The rules on a card, in the order of the word they ask for: what it starts
+// with on the left, what it ends with on the right, everything else between -
+// so a card reads the way the word is written. The letter rule keeps its
+// accent wherever it lands; otherwise the deal's order holds.
+export function rulesInOrder(card) {
+    const all = [
+        { label: card.rule.label, value: card.letter, type: card.rule.type, accent: true },
+        ...card.constraints.map((c) => ({ label: c.header, value: c.val, type: c.type, accent: false })),
+    ];
+    const rank = (r) => (r.type === 'pos_start' ? 0 : r.type === 'pos_end' || r.type === 'end_class' ? 2 : 1);
+    return all.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([r]) => r);
+}
+
 // ── Answer checking ─────────────────────────────────────────────────────────
 
 // How far off a spelling may be before we stop believing it. Scaled to length
@@ -622,19 +635,25 @@ function within(a, b, budget) {
     return prev[b.length] <= budget;
 }
 
-function inDictionary(prompt, input) {
+// `fits`, when given, is the card's letter rule and constraints: a misspelling only counts when the
+// word it is a misspelling OF passes them. Without it, "tomatoe" on a vegetables card that wants an
+// E at the end sailed through - the E satisfied the rule, and the typo tolerance read the rest as
+// tomato. The typed word must still pass the rules itself (checkWord sees to that first).
+function inDictionary(prompt, input, fits = null) {
     const { megaDB, Encyclopedia } = buildIndex();
     const needle = clean(input.toLowerCase());
     const budget = typoBudget(needle.length);
     // the word and its other spellings (colour / color, doughnut / donut, aubergine / eggplant)
     const needles = [needle, ...variants(input).map((v) => clean(v))];
 
-    // Tolerate a stray plural in either direction.
-    const matchOne = (candidate, n) =>
-        candidate === n ||
+    // Tolerate a stray plural in either direction - but a form the book does not list has to be
+    // a word in its own right (carrot for a listed carrots), unless the listed form passes the
+    // card's rules anyway. "tomatoe" is a listed "tomatoes" less an s, and not a word: no.
+    const plural = (candidate, n) =>
         (n.endsWith('s') && candidate === n.slice(0, -1)) ||
         candidate + 's' === n ||
         candidate === n + 's' || candidate === n + 'es'; // "sprint" for a listed "sprints"
+    const matchOne = (candidate, n) => candidate === n || (plural(candidate, n) && (!fits || fits(candidate) || inLexicon(n)));
     const matches = (candidate) => needles.some((n) => matchOne(candidate, n));
 
     // Gather this prompt's candidates once, so the exact pass and the fuzzy
@@ -666,7 +685,7 @@ function inDictionary(prompt, input) {
     if (budget === 0) return false;
     // a real word is never read as a typo of another (steak is not teak, table is not sable)
     if (lexiconReady() && !input.trim().includes(' ') && isWord(input)) return false;
-    return candidates.some((c) => within(needle, c, budget));
+    return candidates.some((c) => within(needle, c, budget) && (!fits || fits(c)));
 }
 
 // Two separate verdicts, deliberately:
@@ -678,7 +697,8 @@ export function checkWord(card, raw) {
     const word = raw.trim().toLowerCase();
     if (!word) return null;
 
-    if (!card.rule.check(word, card.letter.toLowerCase())) {
+    const letter = card.letter.toLowerCase();
+    if (!card.rule.check(word, letter)) {
         return { ok: false, overridable: false, message: `Must ${card.rule.demand} ${card.letter}` };
     }
     for (const c of card.constraints) {
@@ -686,7 +706,8 @@ export function checkWord(card, raw) {
             return { ok: false, overridable: false, message: `${c.header}: ${c.val}` };
         }
     }
-    if (!inDictionary(card.prompt, word)) {
+    const fits = (w) => card.rule.check(w, letter) && card.constraints.every((c) => c.check(w));
+    if (!inDictionary(card.prompt, word, fits)) {
         // the learning dictionary: a word this device stood by, or one enough players have
         if (learned(card.prompt.val, word)) return { ok: true, overridable: false, message: '', learned: true };
         // Three tiers. A real word the book lacks for this card: the book admits

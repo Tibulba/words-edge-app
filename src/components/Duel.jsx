@@ -7,6 +7,7 @@ import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 import { BrickCell, BrickShield } from './BrickArt';
+import { rulesInOrder } from '../game/engine';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -522,8 +523,7 @@ export default function Duel({ onExit }) {
             {/* ── middle: the card, centred, and your answer ───────────────── */}
             <div className="mt-6 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
             <div className="mt-3 flex gap-2">
-                <Rule label={card.rule.label} value={card.letter} accent />
-                {card.constraints.map((c) => <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} />)}
+                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} />)}
             </div>
             {/* the line you write on is the clock: the round's time, red, draining to grey */}
             <div className={`mt-5 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
