@@ -80,6 +80,10 @@
 /* a page's content sits centred between the bands; auto margins collapse to 0 when it is taller than the screen, so nothing is cut off above */
 .we-shell--page > .we-body { margin-block: auto; }
 
+/* A run with the tower behind it (the tower flag, lib/flags.js): the card starts right under the top band
+   and the tower has the rest of the screen below it, so the body fills the page instead of sitting centred. */
+.we-tower-run { display: flex; flex-direction: column; justify-content: flex-start; min-height: calc(100dvh - var(--we-top) - max(8px, env(safe-area-inset-top)) - var(--we-foot) - max(8px, env(safe-area-inset-bottom))); }
+
 /* The wordmark over the fumes: a wide, soft, dark halo so red type lifts off
    red haze. Two layers, since drop-shadow has no spread of its own. */
 .wordmark-shadow {

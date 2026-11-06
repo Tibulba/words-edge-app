@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ARCANA } from '../game/arcana';
 import { arcanaUrl, arcanaShareText } from '../game/arcanaShare';
 import ShareModal from './ShareModal';
+import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
 
 /*
  * The card a run earned, on the game-over screen, and the row of what this
@@ -164,8 +165,12 @@ function Describe({ card, got, count }) {
  * of it (wrapping), a numeral and position beneath, and a ? for its words.
  * Used at the end of a run (with the run's unlocks marked, and Share) and on
  * the Your Arcana screen. Cards not yet earned show as a pixelated tease.
+ *
+ * With the tower on, a card is also something to wear: pass `onWear` (and
+ * `worn`, the look worn now) and the card on the stage shows its look, with
+ * a button to put it on the builder or take it off (WearLook, below).
  */
-export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = false, className = '' }) {
+export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = false, worn = null, onWear = null, className = '' }) {
     const shown = ARCANA[stage];
     const got = !!owned[shown.id];
     const isUnlocked = unlocked.some((a) => a.id === shown.id);
@@ -188,7 +193,48 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = fal
                 <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} right-0 sm:-right-12`}><PixelTri dir="right" /></button>
             </div>
             <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shown.numeral} · {stage + 1} / {ARCANA.length}</p>
+            {onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-5" />}
             {share && got && <div className="mt-6 flex justify-center"><ShareArcana card={shown} /></div>}
+        </div>
+    );
+}
+
+/*
+ * A card's look, for the builder on the tower (src/tower/builders.js): the
+ * figure as they would be dressed, and a button to wear it. One look is worn
+ * at a time; taking it off goes back to the plain mason. A card not yet held
+ * shows its look in shadow: something to play for. `onWear(id)` wears the
+ * card's look, `onWear(null)` takes it off.
+ */
+export function WearLook({ card, got, worn, onWear, className = '' }) {
+    const ref = useRef(null);
+    const has = LOOKS.some((l) => l.card === card.id);
+    useEffect(() => { if (has && ref.current) paintThumb(ref.current, card.id); }, [card.id, has]);
+    if (!has) return null;
+    const on = worn === card.id;
+    return (
+        <div className={`flex flex-col items-center gap-2 ${className}`}>
+            <div className="flex items-center justify-center gap-4">
+                <canvas
+                    ref={ref}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-[filter,opacity] duration-300 ${got ? '' : 'opacity-40 brightness-0 invert-[0.3]'}`}
+                    style={{ width: BUILDER_W * 3, height: BUILDER_H * 3, imageRendering: 'pixelated' }}
+                />
+                {got ? (
+                    <button
+                        type="button"
+                        onClick={() => onWear(on ? null : card.id)}
+                        aria-pressed={on}
+                        className={`border px-5 py-3 font-data text-[12px] uppercase tracking-[0.12em] transition-colors ${on ? 'border-accent text-textPrimary' : 'border-surfaceLight text-textSecondary hover:border-accent/50 hover:text-textPrimary'}`}
+                    >
+                        {on ? 'Wearing · take it off' : 'Wear it'}
+                    </button>
+                ) : (
+                    <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary/60">Earn the card to wear it</span>
+                )}
+            </div>
+            {got && <p className="font-heading text-sm text-textSecondary">{on ? 'Your builder wears this on the tower.' : 'Dress your builder as this card on the tower.'}</p>}
         </div>
     );
 }

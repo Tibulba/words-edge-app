@@ -16,6 +16,7 @@ import GateEye from './components/GateEye';
 import Sage, { isSageAdmin } from './screens/Sage';
 import { loadLexicon } from './game/lexicon';
 import { syncSage } from './game/sage';
+import { towerOn, builderLook, setBuilderLook } from './lib/flags';
 import { hasCloud, submitBest, nameOf, topScores } from './lib/supabase';
 
 /*
@@ -341,15 +342,19 @@ function Collection({ onBack }) {
     useEffect(() => () => seenArcana(), []);
     const have = Object.keys(owned).length;
     const [stage, setStage] = useState(() => Math.max(0, ARCANA.findIndex((c) => owned[c.id])));
+    // with the tower on, a card you hold is also a look for your builder
+    const [tower] = useState(towerOn);
+    const [worn, setWorn] = useState(builderLook);
+    const wear = (id) => { setBuilderLook(id); setWorn(id || 'mason'); };
     return (
         <div className="pt-1">
             <ScreenHead
                 onBack={onBack}
                 title="Your arcana"
                 hintLabel="Your arcana"
-                hint={have ? 'Cards for how a run went. Rare ones need a particular kind of run.' : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
+                hint={have ? `Cards for how a run went. Rare ones need a particular kind of run.${tower ? ' A card you hold can be worn: it dresses the builder on your tower.' : ''}` : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
             />
-            <ArcanaStage owned={owned} stage={stage} setStage={setStage} className="mt-6" />
+            <ArcanaStage owned={owned} stage={stage} setStage={setStage} worn={worn} onWear={tower ? wear : null} className="mt-6" />
             <ArcanaCollection
                 owned={owned}
                 current={ARCANA[stage]}
