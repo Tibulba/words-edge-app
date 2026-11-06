@@ -9,6 +9,9 @@ import Underline from './Underline';
 import { stand, STANDS_PER_RUN } from '../game/sage';
 import { setIntensity, dipScore, holdScore } from '../lib/score';
 import { play } from '../lib/sfx';
+import { towerOn, builderLook, setBuilderLook } from '../lib/flags';
+import TowerStage from '../tower/TowerStage';
+import { useCountUp, Tally, calm } from '../tower/countUp';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -22,9 +25,9 @@ const SKIP_PENALTY = 20;
 // of truth: the speed record ignores the warm-up, and the drain tightens with
 // every card cleared.
 
-function Rule({ label, value, accent = false }) {
+function Rule({ label, value, accent = false, tight = false }) {
     return (
-        <div className="flex-1 px-3 py-3 text-center">
+        <div className={`flex-1 px-3 text-center ${tight ? 'py-1' : 'py-3'}`}>
             <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">{label}</div>
             <div className={`mt-1 font-heading text-xl font-bold ${accent ? 'text-accent' : 'text-textPrimary'}`}>
                 {value}
@@ -53,6 +56,19 @@ function readOpeners() {
 export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type' }) {
     const compact = false; const notice = null;
     const fools = mode === 'fools';
+    // The tower (lib/flags.js): the Tower of Babel behind the run (src/tower). With it on, a run opens on a
+    // countdown, plays in its own layout (the tower branch of the render) and ends on the scene, not on a cut.
+    // With it off, nothing below changes: every call into `T` is a call on a ref that is never set.
+    const [tower] = useState(towerOn);
+    const [look, setLook] = useState(builderLook);  // what the builder wears: a card's look, or the plain mason
+    const wear = (id) => { setBuilderLook(id); setLook(id || 'mason'); };
+    const T = useRef(null);                       // the stage (TowerStage)
+    const [count, setCount] = useState(0);        // the countdown before the first card: 3, 2, 1
+    const [ending, setEnding] = useState(null);   // how the over screen arrives: 'falling', then 'score', then 'full'
+    const [walked, setWalked] = useState(false);  // the run was walked away from, not lost
+    const [stageTop, setStageTop] = useState(0);  // where the card ends, px from the top of the screen
+    const [tight, setTight] = useState(false);    // a short screen (a phone with its keyboard up): the card closes up
+    const blockRef = useRef(null), scoreEl = useRef(null);
     const [phase, setPhase] = useState('ready'); // ready | playing | over
     // A paused run: the clock stops and the card is covered, so a pause is a
     // break, not free thinking time. Switching away (another tab, a locked
@@ -115,7 +131,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         // (against the run's best so far: a gentle knowledge card in between must not replay the beat)
         if (last && next.multiplier > (run.current?.maxMultiplier ?? 1)) {
             setUnlock({ rules: next.constraints.length + 1, mult: next.multiplier });
-        }
+            T.current?.deal(next.multiplier, true);
+        } else T.current?.deal(next.multiplier);
         if (run.current) run.current.maxMultiplier = Math.max(run.current.maxMultiplier ?? 1, next.multiplier);
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
@@ -145,13 +162,29 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         };
         setPaused(false); holdScore(false);
         setPhase('playing');
-        deal(0);
-    }, [deal]);
+        setEnding(null); setWalked(false);
+        if (tower && T.current) { // the tower: the footing first, on a count of three, and then the first card
+            setCard(null); setCount(3);
+            T.current.begin({ fool: fools, onCount: setCount, onGo: () => { setCount(0); play('toll'); deal(0); } });
+        } else deal(0);
+    }, [deal, tower, fools]);
 
-    const finish = useCallback(() => {
+    const finish = useCallback((walkedAway) => {
+        const quitting = walkedAway === true;
         setPhase('over');
         setPaused(false); holdScore(false);
-        if (fools) { dipScore(1.4); play('laugh'); } // the fool has the last laugh
+        if (tower && T.current) {
+            // The tower: the over screen waits for the scene. A lost run ends on the tower - the omen and the
+            // bolt, or the Fool's slip - then the score in the middle of the screen, then the cards. A run
+            // walked away from has no ending to watch: straight to the score, the tower as it stands.
+            setWalked(quitting);
+            if (quitting) { T.current.rest(); setEnding('score'); if (fools) { dipScore(1.4); play('laugh'); } }
+            else {
+                setEnding('falling');
+                dipScore(fools ? 1.4 : 3, fools ? 0.25 : 0.04); // for the bolt, the score all but stops
+                T.current.lose({ fool: fools, onLanded: () => setEnding((e) => (e === 'falling' ? 'score' : e)) });
+            }
+        } else if (fools) { dipScore(1.4); play('laugh'); } // the fool has the last laugh
         onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
         setCard(null);
         const stats = run.current;
@@ -167,7 +200,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // open the stage on the first card this run unlocked
             setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
         }
-    }, [fools]);
+    }, [fools, tower]);
 
     // Value drain. Restarts whenever the card changes; floors at one tick's
     // worth so a card is never literally worthless. Once it is on the floor
@@ -228,6 +261,49 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setIntensity(Math.max(cleared / 22, floor) + (bleeding ? 0.08 : 0));
     }, [phase, cleared, card, bleeding]);
 
+    // The tower follows the run: what is left of the card, each brick the score loses, what is being typed, a pause.
+    useEffect(() => { if (tower && card && phase === 'playing') T.current?.value(value / (START_SCORE * card.multiplier)); }, [tower, value, card, phase]);
+    const scoreWas = useRef(score);
+    useEffect(() => {
+        if (tower && phase === 'playing' && bleeding && score < scoreWas.current) T.current?.bleed();
+        scoreWas.current = score;
+    }, [tower, score, bleeding, phase]);
+    useEffect(() => { if (tower) T.current?.typing(phase === 'playing' && !paused ? entry : ''); }, [tower, entry, phase, paused]);
+    useEffect(() => { if (tower) T.current?.pause(paused); }, [tower, paused]);
+    // a short screen closes the card up, so the tower keeps a strip above the keyboard
+    useEffect(() => {
+        if (!tower) return undefined;
+        const mq = window.matchMedia('(max-height: 560px)');
+        const on = () => setTight(mq.matches);
+        on(); mq.addEventListener('change', on);
+        return () => mq.removeEventListener('change', on);
+    }, [tower]);
+    // where the card ends: the tower's works are kept below it. It may grow in a run (a hint), never jump back.
+    useEffect(() => {
+        const el = blockRef.current;
+        if (!tower || phase !== 'playing' || !el) return undefined;
+        const bottom = () => Math.round(el.getBoundingClientRect().bottom + window.scrollY);
+        setStageTop(bottom());
+        const ro = new ResizeObserver(() => setStageTop((was) => Math.max(was, bottom())));
+        ro.observe(el);
+        const onResize = () => setStageTop(bottom());
+        window.addEventListener('resize', onResize);
+        return () => { ro.disconnect(); window.removeEventListener('resize', onResize); };
+    }, [tower, phase, tight]);
+    // the ending can be cut short: a tap, Enter, Space or Escape (not straight away: a hand still typing must not skip it)
+    useEffect(() => {
+        if (ending !== 'falling') return undefined;
+        const armed = performance.now() + 700;
+        const cut = (e) => { if (performance.now() < armed || (e.type === 'keydown' && !['Enter', ' ', 'Escape'].includes(e.key))) return; T.current?.skipEnding(); };
+        window.addEventListener('keydown', cut); window.addEventListener('pointerdown', cut);
+        return () => { window.removeEventListener('keydown', cut); window.removeEventListener('pointerdown', cut); };
+    }, [ending]);
+    // the score in the tower's band: counted up, and it takes the hit when a word lands
+    const shownScore = useCountUp(score);
+    useEffect(() => {
+        if (tower && cleared && !calm()) scoreEl.current?.animate([{ transform: 'scale(1.35)', color: '#D43C1D' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+    }, [tower, cleared]);
+
     // The card on the table when the run ends, for the arcana triggers.
     const cardRef = useRef(null);
     cardRef.current = card;
@@ -245,8 +321,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setTimeout(() => setShake(false), 500);
     };
 
-    const advance = (gained, solved = false) => {
+    const advance = (gained, solved = false, word = entry) => {
         if (solved) play('right');
+        // (the tower: the block comes down with the word cut into it; a word only stood by lands grey and crooked)
+        T.current?.land({ word: String(word || '').trim(), fraction: gained / (START_SCORE * card.multiplier), tier: card.multiplier, crooked: !solved, gain: fools ? 0 : gained });
         const next = score + gained;
         setScore(next);
         const count = cleared + 1;
@@ -296,7 +374,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (!suggestion) return;
         const verdict = checkWord(card, suggestion);
         setSuggestion(null);
-        if (verdict?.ok) { setEntry(suggestion); advance(value, true); }
+        if (verdict?.ok) { setEntry(suggestion); advance(value, true, suggestion); }
     };
 
     // Skipping scales with the multiplier, so it bites in proportion to what a
@@ -305,6 +383,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const skipCost = () => SKIP_PENALTY * (card?.multiplier ?? 1);
     const skip = () => {
         const penalty = skipCost();
+        T.current?.skip();
         const next = score - penalty;
         if (run.current) run.current.skips += 1;
         if (next <= 0) {
@@ -323,7 +402,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     // is dealt), quitting on the card in hand.
     const quit = () => {
         if (run.current && card) run.current.outOnMultiplier = card.multiplier;
-        finish();
+        finish(true);
     };
 
     const takeHint = () => {
@@ -338,14 +417,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // the hint points at the most familiar answer the card allows, not the one it was built on
             setHint(hintFor(knownAnswers(card)[0] || card.target, card));
         }
+        T.current?.hint(Math.max(1, Math.floor(value / 2)) / (START_SCORE * card.multiplier));
         setValue((v) => Math.max(1, Math.floor(v / 2)));
     };
 
     // Fool's mode: pick one of the four.
     const pickOption = (opt) => {
         if (!card || phase !== 'playing' || struck.includes(opt.word)) return;
-        if (opt.ok) { advance(value, true); return; }
+        if (opt.ok) { advance(value, true, opt.word); return; }
         const penalty = skipCost();
+        T.current?.skip(); // it costs what a skip costs, and the wall shows it
         const next = score - penalty;
         if (run.current) run.current.wrongPicks = (run.current.wrongPicks || 0) + 1;
         if (next <= 0) {
@@ -402,6 +483,29 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 </button>
             </div>
         );
+    } else if (phase === 'over' && tower && ending === 'falling') {
+        // The tower is having its ending and nothing is drawn over it. (A tap, Enter, Space or Escape cuts it short.)
+        screen = <p className="sr-only" role="status">The run is over.</p>;
+    } else if (phase === 'over' && tower && ending === 'score') {
+        // The builder is down: the score, in the middle of the screen, over the scene. No box - a soft dark pool
+        // behind the words, so the tower and the stars still show round it. The cards are a step further on.
+        const peak = run.current?.peak ?? score;
+        const says = fools ? (walked ? 'The folly stands at' : 'The folly stood at') : walked ? 'The tower stands at' : 'The tower stood at';
+        screen = (
+            <div className="pointer-events-none fixed inset-0 z-[4] flex items-center justify-center">
+                <div className="glitch-in pointer-events-auto w-full max-w-[520px] px-8 py-16 text-center" style={{ background: 'radial-gradient(closest-side, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.86) 50%, rgba(0,0,0,0) 100%)' }}>
+                    <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{says}</p>
+                    <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={fools ? cleared : peak} /></div>
+                    <p className="mt-3 font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">
+                        {fools ? `${cleared === 1 ? 'storey' : 'storeys'} · the score isn't kept` : cleared ? `cubits · ${cleared} ${cleared === 1 ? 'word' : 'words'} laid` : 'cubits · not a word laid'}
+                    </p>
+                    <div className="mt-8 flex flex-wrap justify-center gap-3">
+                        <button onClick={() => setEnding('full')} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Your card</button>
+                        <button onClick={start} className="border border-surfaceLight bg-background px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary">Again</button>
+                    </div>
+                </div>
+            </div>
+        );
     } else if (phase === 'over') {
         const peak = run.current?.peak ?? score;
         screen = (
@@ -415,7 +519,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 {/* The stage: the whole arcana, paged with the triangles, opening on the
                     first card this run unlocked; the run's unlocks are marked, and Share is
                     offered for cards you own. Shared with Your Arcana (ArcanaStage). */}
-                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} share className="mt-8" />}
+                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} share worn={look} onWear={tower ? wear : null} className="mt-8" />}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
@@ -441,6 +545,142 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     className="mt-10 text-left"
                 />
             </div>
+        );
+    } else if (tower) {
+        // ── The run, with the tower behind it. Its own layout, kept apart from the one below so that the game
+        // with the flag off is untouched. What differs: the band is pause, score, value and no words; the card
+        // starts under the band at a fixed minimum height, so the stage below it holds still; the line under
+        // the word is plain (the hoisted block is the clock); and a run opens on the countdown.
+        const btn = `flex-1 whitespace-nowrap border border-surfaceLight px-1 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] transition-colors hover:border-accent/50 ${tight ? 'py-2' : 'py-3'}`;
+        const line = <div aria-hidden="true" className={`h-[2px] w-full transition-colors duration-300 ${message && !overridable ? 'bg-accent/40' : 'bg-surfaceLight'}`} />;
+        screen = (
+        <div ref={blockRef} className={tight ? 'min-h-[13.5rem] pt-1' : fools ? 'min-h-[25rem] pt-3' : 'min-h-[22rem] pt-6'}>
+            <TopBand>
+                <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
+                    <div className="flex items-center">
+                        {onExit && <Back onClick={onExit} className="-ml-[21px]" />}
+                        <button
+                            type="button"
+                            onClick={paused ? resume : pause}
+                            aria-label={paused ? 'Resume the run' : 'Pause the run'}
+                            aria-pressed={paused}
+                            title={paused ? 'Resume (Esc)' : 'Pause (Esc)'}
+                            className="flex h-11 w-11 items-center justify-center text-textSecondary transition-colors hover:text-textPrimary"
+                        >
+                            {paused ? (
+                                <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden="true" shapeRendering="crispEdges"><path d="M3 1h2v1h2v2h2v4H7v2H5v1H3z" fill="currentColor" /></svg>
+                            ) : (
+                                <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden="true" shapeRendering="crispEdges"><path d="M2 1h3v10H2zM7 1h3v10H7z" fill="currentColor" /></svg>
+                            )}
+                        </button>
+                    </div>
+                    <div ref={scoreEl} aria-label={fools ? "Score. Fool's mode: it isn't kept" : 'Score'} className={`font-heading text-2xl font-bold leading-none tabular-nums transition-colors duration-200 ${bleeding ? 'animate-pulse text-accent' : ''}`}>{shownScore.toLocaleString('en-GB')}</div>
+                    <div className="flex items-baseline justify-end gap-2">
+                        {card && card.multiplier > 1 && <span key={card.multiplier} className="glitch-in self-center bg-accent px-1.5 py-0.5 font-data text-[11px] font-bold text-white">{card.multiplier}×</span>}
+                        <span aria-label="Value of this card" className="font-heading text-xl font-medium leading-none tabular-nums text-accent">{card ? value.toLocaleString('en-GB') : '–'}</span>
+                    </div>
+                </div>
+            </TopBand>
+
+            {paused ? (
+                <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[13rem]' : 'min-h-[20rem]'}`} role="dialog" aria-labelledby="paused-title">
+                    <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
+                    <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
+                    <button type="button" onClick={resume} autoFocus className={`monolithic-btn is-primary w-full max-w-[18rem] px-6 font-data text-[14px] uppercase tracking-[0.12em] ${tight ? 'mt-4 py-3' : 'mt-8 py-5'}`}>Resume</button>
+                    <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] border border-surfaceLight px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit the run</button>
+                </div>
+            ) : !card ? (
+                /* the countdown: three stones of footing, in step with the scene */
+                <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[12rem]' : 'min-h-[18rem]'}`} role="status" aria-live="polite">
+                    <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">Lay the footing</p>
+                    <div key={count} className={`glitch-in mt-2 font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{count || ''}</div>
+                </div>
+            ) : (<>
+            <div className="text-center">
+                <div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>{card.prompt.label}</div>
+            </div>
+            <div className={`flex gap-2 ${tight ? 'mt-1' : fools ? 'mt-3' : 'mt-5'}`}>
+                <Rule label={card.rule.label} value={card.letter} accent tight={tight} />
+                {card.constraints.map((c) => (
+                    <Rule key={`${c.header}-${c.val}`} label={c.header} value={c.val} tight={tight} />
+                ))}
+            </div>
+
+            {fools ? (
+                <div className="mt-3">
+                    {line}
+                    <div className={`mt-3 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                        {options.map((o) => {
+                            const out = struck.includes(o.word);
+                            return (
+                                <button key={o.word} type="button" onClick={() => pickOption(o)} disabled={out} className={`monolithic-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>
+                                    {o.word}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            ) : (
+                <div className={`${tight ? 'mt-1' : 'mt-6'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+                    <input
+                        ref={inputRef}
+                        value={entry}
+                        onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
+                        onKeyDown={(e) => e.key === 'Enter' && submit()}
+                        placeholder="Type a word"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck="false"
+                        aria-label="Your answer"
+                        className={`w-full bg-transparent text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 ${tight ? 'py-1.5' : 'py-3'}`}
+                    />
+                    {line}
+                </div>
+            )}
+
+            {hint && (
+                <div className={`glitch-in flex flex-col items-center gap-2 ${tight ? 'mt-2' : 'mt-4'}`} aria-label={`Hint: ${hint.map((part) => part.map((t) => (t.shown ? t.ch : 'blank')).join(' ')).join(', ')}`}>
+                    <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+                        {hint.map((part, n) => (
+                            <div key={n} className="flex gap-1">
+                                {part.map((t, i) => (
+                                    <span key={i} className={`flex h-9 w-7 items-center justify-center border font-data text-[15px] ${t.shown ? 'border-accent/60 text-accent' : 'border-surfaceLight text-transparent'}`}>{t.shown ? t.ch : '·'}</span>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                    <span className="font-data text-[10px] uppercase tracking-[0.2em] text-textSecondary">{hint.reduce((n, part) => n + part.length, 0)} letters</span>
+                </div>
+            )}
+
+            <div className={`flex gap-2 ${tight ? 'mt-2' : 'mt-4'}`}>
+                <button onClick={skip} className={`${btn} text-textSecondary hover:text-textPrimary`}>Skip −{skipCost()}</button>
+                <button onClick={takeHint} disabled={hintUsed} className={`${btn} text-accent disabled:cursor-not-allowed disabled:opacity-40`}>{hintUsed ? (fools ? 'Struck' : 'Revealed') : (fools ? 'Strike 2 −50%' : 'Hint −50%')}</button>
+                <button onClick={quit} className={`${btn} text-textSecondary hover:text-textPrimary`}>Quit</button>
+            </div>
+
+            <div className={`text-center ${tight ? 'mt-1.5 min-h-[1.5rem]' : 'mt-4 min-h-[3.5rem]'}`}>
+                {unlock && (
+                    <p key={unlock.mult} className="glitch-in font-data text-[13px] uppercase tracking-[0.18em] text-accent">
+                        Rule {unlock.rules} unlocked · {unlock.mult}× value
+                    </p>
+                )}
+                {message && <p className="font-data text-[13px] uppercase tracking-[0.12em] text-accent">{message}</p>}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+                    {suggestion && (
+                        <button type="button" onClick={takeSuggestion} className="border-b border-accent/60 font-data text-[12px] uppercase tracking-[0.15em] text-textPrimary transition-colors hover:border-accent hover:text-accent">
+                            Did you mean {suggestion}?
+                        </button>
+                    )}
+                    {overridable && (
+                        <button type="button" onClick={override} className="border-b border-textSecondary/40 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent hover:text-textPrimary" title={`Half the value. ${STANDS_PER_RUN - stands} left this run.`}>
+                            I don't care, I'm right <span className="text-textSecondary/50">· ½</span>
+                        </button>
+                    )}
+                </div>
+            </div>
+            </>)}
+        </div>
         );
     } else {
         screen = (
@@ -620,7 +860,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }
 
     return (
-        <div className="flex flex-col justify-center">
+        <div className={tower && phase === 'playing' ? 'we-tower-run' : 'flex flex-col justify-center'}>
+            {tower && <TowerStage ref={T} look={look} stageTop={stageTop} lifted={phase !== 'playing'} dim={phase === 'over' && ending !== 'falling' && ending !== 'score'} />}
             {screen}
         </div>
     );
