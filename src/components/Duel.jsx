@@ -6,6 +6,7 @@ import { play } from '../lib/sfx';
 import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
+import { BrickCell, BrickShield } from './BrickArt';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -70,18 +71,6 @@ function Rule({ label, value, accent = false }) {
     );
 }
 
-/* A shield in pixels: a 5 x 6 badge; broken is the same with a crack through it. */
-function ShieldGlyph({ broken = false, className = 'absolute inset-0 m-auto h-[46%] w-auto' }) {
-    const rows = broken ? ['##.##', '#.#.#', '##.##', '#.#.#', '.#.#.', '..#..'] : ['#####', '#####', '#####', '#####', '.###.', '..#..'];
-    const cells = [];
-    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') cells.push([x, y]); }));
-    return (
-        <svg aria-hidden="true" viewBox="0 0 5 6" className={className} shapeRendering="crispEdges">
-            {cells.map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="currentColor" />)}
-        </svg>
-    );
-}
-
 /*
  * A 4 x 4 grid. `marks` maps cell -> 'shield' | 'broken' | 'miss' (a miss is
  * only ever shown on your OWN grid: where they shot you). `onPick` makes every
@@ -89,8 +78,13 @@ function ShieldGlyph({ broken = false, className = 'absolute inset-0 m-auto h-[4
  * cursor. `hover` draws the other player's cursor as a crosshair on a cell;
  * `impact` pulses the cell a shot just landed on. A broken shield looks
  * disabled as well as cracked.
+ *
+ * Every cell is a block of brick wall (BrickArt.jsx): dark when nothing is
+ * known of it, lit round a standing shield, ash round a broken one, holed by
+ * a miss. The widths are picked so a cell is 32, 48, 64 or 80 px: a whole
+ * number of screen pixels to each of the art's sixteen.
  */
-function Grid({ marks, onPick = null, onHover = null, hover = null, impact = null, size = 'max-w-[220px]' }) {
+function Grid({ marks, onPick = null, onHover = null, hover = null, impact = null, size = 'max-w-[204px]' }) {
     const cells = [];
     for (let c = 0; c < CELLS; c++) cells.push(c);
     return (
@@ -107,15 +101,9 @@ function Grid({ marks, onPick = null, onHover = null, hover = null, impact = nul
                         onClick={() => onPick?.(c)}
                         onPointerEnter={() => onHover?.(c)}
                         aria-label={`Cell ${Math.floor(c / GRID) + 1}-${(c % GRID) + 1}${m ? `, ${m}` : ''}${isHover ? ', their cursor' : ''}${isImpact ? ', hit here' : ''}`}
-                        className={`relative aspect-square border font-data text-[11px] transition-colors ${
-                            m === 'broken' ? 'border-surfaceLight bg-surfaceLight/30 text-textSecondary/50 opacity-60'
-                            : m === 'shield' ? 'border-accent/70 text-accent'
-                            : 'border-surfaceLight text-textSecondary'
-                        } ${canPick ? 'hover:border-accent hover:text-accent' : ''} ${!canPick ? 'cursor-default' : ''} ${isHover ? 'ring-2 ring-accent/70 ring-offset-0' : ''} ${isImpact ? 'duel-impact border-accent z-10' : ''}`}
+                        className={`relative aspect-square overflow-hidden ${m === 'broken' ? 'opacity-70' : ''} ${canPick ? 'hover:ring-2 hover:ring-accent' : 'cursor-default'} ${isHover ? 'ring-2 ring-accent/70 ring-offset-0' : ''} ${isImpact ? 'duel-impact z-10 ring-1 ring-accent' : ''}`}
                     >
-                        {m === 'shield' && <ShieldGlyph />}
-                        {m === 'broken' && <ShieldGlyph broken />}
-                        {m === 'miss' && <span className="absolute inset-0 flex items-center justify-center text-textSecondary/60">·</span>}
+                        <BrickCell mark={m} seed={c} />
                         {isHover && <Crosshair />}
                     </button>
                 );
@@ -375,7 +363,7 @@ export default function Duel({ onExit }) {
             <div className="mx-auto flex items-center gap-3" aria-label={`Your shields: ${shieldsLeft(pl)} of ${SHIELDS}`}>
                 {Array.from({ length: SHIELDS }, (_, i) => {
                     const up = i < shieldsLeft(pl);
-                    return <ShieldGlyph key={i} broken={!up} className={`h-4 w-auto ${up ? 'text-accent' : 'text-textSecondary/40'}`} />;
+                    return <BrickShield key={i} broken={!up} className={up ? '' : 'opacity-50'} />;
                 })}
             </div>
         </FootBand>
@@ -420,8 +408,8 @@ export default function Duel({ onExit }) {
                 )}
                 {kind === 'host' && code && peers.length < 2 && <RoomCode code={code} />}
                 <div className="mt-6">
-                    <div className="mx-auto mb-2 flex max-w-[280px] items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"><span>Your grid</span><span>{shields.length}/{SHIELDS} placed</span></div>
-                    <Grid marks={placed} onPick={stage === 'place' ? toggle : null} size="max-w-[280px]" />
+                    <div className="mx-auto mb-2 flex max-w-[268px] items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"><span>Your grid</span><span>{shields.length}/{SHIELDS} placed</span></div>
+                    <Grid marks={placed} onPick={stage === 'place' ? toggle : null} size="max-w-[268px]" />
                 </div>
                 {stage === 'place' && (
                     <>
@@ -458,8 +446,8 @@ export default function Duel({ onExit }) {
                 <div className={`glitch-in mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
                 <p className="mt-3 font-heading text-base text-textSecondary">{won ? 'Their shields fell and your shot got through.' : 'Your shields fell and their shot got through.'}</p>
                 <div className="mx-auto mt-8 grid max-w-[460px] grid-cols-2 gap-4">
-                    <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Your grid · {shieldsLeft(mine)} left</div><Grid marks={marksFor(mine, { showShields: true })} size="" /></div>
-                    <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} left</div><Grid marks={marksFor(foe, { showShields: true, showMisses: true })} size="" /></div>
+                    <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Your grid · {shieldsLeft(mine)} left</div><Grid marks={marksFor(mine, { showShields: true })} size="max-w-[140px] sm:max-w-[204px]" /></div>
+                    <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} left</div><Grid marks={marksFor(foe, { showShields: true, showMisses: true })} size="max-w-[140px] sm:max-w-[204px]" /></div>
                 </div>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
                     {kind === 'bot' && <button type="button" onClick={() => { setShields([]); setView(null); setStage('place'); }} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Again</button>}
@@ -509,7 +497,7 @@ export default function Duel({ onExit }) {
                         onHover={iShoot ? hoverCell : null}
                         hover={!shooterIsMe && view.phase === 'shot' ? view.players[view.shooter]?.hover ?? null : null}
                         impact={result ? result.cell ?? null : null}
-                        size="max-w-[330px]"
+                        size="max-w-[332px]"
                     />
                 </div>
                 <div className="mt-6 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
