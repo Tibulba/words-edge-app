@@ -297,6 +297,27 @@ export const popPrompts = [
         val: "striped"
     }
 ];
+/*
+ * What a prompt accepts beyond its own list: whole categories (`cats`), a few
+ * more words, less a few (`not`). Nothing here is ever dealt - the cards still
+ * come from popCommon - it only widens the answers the book will take.
+ *
+ * A Snack is a creative category: most food is a snack to someone, short of a
+ * full meal. So it takes the fruit and veg, the sweets, the puddings, the
+ * cereals, the ice creams, the cheeses and breads, breakfast minus the fry-ups
+ * and the drinks, and the finger food off the fast-food counter.
+ */
+export const popAlso = {
+    Snacks: {
+        cats: ['Fruit', 'Vegetables', 'Candy', 'Desserts', 'Cereals', 'IceCream', 'Cheese', 'Bread', 'Breakfast'],
+        words: ['fries', 'french fries', 'chips', 'nuggets', 'chicken nuggets', 'wings', 'chicken wings', 'onion rings', 'hash brown', 'hash browns', 'curly fries', 'loaded fries', 'popcorn chicken', 'churros', 'bagel', 'nachos', 'quesadilla', 'taco', 'tacos', 'hotdog', 'hot dog', 'corn dog', 'sub', 'sandwich', 'toastie', 'cheese toastie', 'wrap', 'panini', 'slider', 'sliders', 'pizza slice', 'slice of pizza', 'garlic bread', 'pigs in blankets', 'sausage', 'sausages', 'cocktail sausages', 'scotch eggs', 'pork pies', 'sausage rolls', 'pasties', 'samosas', 'spring rolls', 'dumplings', 'gyoza', 'sushi', 'onigiri', 'mochi', 'pocky', 'rice cake', 'pot noodle', 'instant noodles', 'cup noodles', 'noodles', 'soup', 'crackers and cheese', 'cheese on toast', 'beans on toast', 'egg', 'eggs', 'boiled egg', 'hard boiled egg', 'pickled egg', 'pickle', 'pickles', 'gherkin', 'gherkins', 'pickled onions', 'dip', 'dips', 'guacamole', 'salsa', 'tzatziki', 'houmous', 'hummus', 'pepperoni', 'salami', 'ham', 'chorizo', 'prosciutto', 'walnuts', 'walnut', 'hazelnuts', 'hazelnut', 'pecans', 'pecan', 'macadamia', 'macadamias', 'brazil nuts', 'chestnuts', 'sunflower seeds', 'pumpkin seeds', 'seeds', 'mixed nuts', 'salted peanuts', 'dry roasted peanuts', 'peanut', 'cashew', 'almond', 'pistachio', 'nut', 'dried fruit', 'dried apricots', 'dates', 'figs', 'prunes', 'fruit salad', 'fruit pot', 'smoothie', 'milkshake', 'yoghurt', 'yogurt pot', 'jelly', 'jelly pot', 'custard', 'rice pudding', 'cake', 'slice of cake', 'cake slice', 'pie', 'tart', 'pastry', 'pastries', 'danish', 'eclair', 'doughnut', 'donut', 'waffle', 'waffles', 'pancake', 'pancakes', 'crepe', 'crepes', 'crumpets', 'scone', 'scones', 'teacake', 'hot cross bun', 'bun', 'buns', 'roll', 'bread roll', 'bread', 'toast', 'pitta', 'pita', 'naan', 'tortilla', 'tortilla chips', 'corn chips', 'crisp', 'chip', 'popcorn', 'candyfloss', 'candy floss', 'ice pop', 'freeze pop', 'lolly', 'lollies', 'choc ice', 'sorbet', 'gelato', 'frozen yogurt', 'froyo', 'protein shake', 'protein ball', 'protein balls', 'energy balls', 'bliss balls', 'oat bar', 'oatcake', 'oatcakes', 'crispbread', 'ryvita', 'rice crackers', 'nori', 'kale chips', 'veggie chips', 'veg sticks', 'crudites', 'cucumber', 'celery', 'carrot', 'cherry tomatoes', 'cheese cubes', 'string cheese', 'cheese slice', 'cheese stick', 'cheese sticks', 'olives', 'pretzel bites', 'cheese puffs', 'cheese balls', 'onion ring'],
+        // the meals and the drinks those lists carry (WordNet files pasta under bread, and meat pies under pudding)
+        not: ['full english', 'full breakfast', 'fry up', 'fry-up', 'eggs benedict', 'shakshuka', 'kedgeree', 'congee', 'dim sum', 'bubble and squeak', 'huevos rancheros', 'biscuits and gravy', 'breakfast burrito', 'breakfast tacos', 'idli', 'dosa', 'upma', 'poha', 'paratha', 'natto', 'miso soup', 'grits',
+            'pasta', 'spaghetti', 'spaghettini', 'lasagne', 'lasagna', 'lasagne sheets', 'linguine', 'linguini', 'fettuccine', 'fettuccini', 'tagliatelle', 'penne', 'macaroni', 'ravioli', 'tortellini', 'cannelloni', 'manicotti', 'rigatoni', 'ziti', 'orzo', 'farfalle', 'mostaccioli', 'cappelletti', 'fedelline', 'vermicelli', 'gnocchi', 'couscous', 'noodle', 'egg noodles', 'rice noodles', 'glass noodles', 'meat loaf', 'meatloaf', 'fish loaf', 'salmon loaf', 'meat pie', 'kidney pie', 'pizza dough', 'pizza base',
+            'coffee', 'tea', 'milk', 'juice', 'orange juice', 'latte', 'cappuccino', 'espresso', 'flat white', 'builders tea', 'cup of tea', 'hot chocolate', 'chai'],
+    },
+};
+
 export const popTier1 = ["FastFood","Snacks","Candy","Breakfast","Movies","Superheroes","Cartoons","Brands","Apps","CarBrands","car","classroom","christmas","party"];
 export const popTier3 = ["Cocktails","Beers","Elements","Scientists","Painters","Composers","MartialArts","Programming","Dinosaurs","Gods","Airlines","Books"];
 

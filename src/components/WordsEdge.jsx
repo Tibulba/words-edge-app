@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, optionsFor, knownAnswers, rulesInOrder } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, drainFor, optionsFor, knownAnswers } from '../game/engine';
+import { Rules } from './Rules';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, dealArcana, history, recordRun, collection, newArcana } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
@@ -24,17 +25,6 @@ const SKIP_PENALTY = 20;
 // WARMUP_CARDS and tickMsFor come from the engine, so the ramp has one source
 // of truth: the speed record ignores the warm-up, and the drain tightens with
 // every card cleared.
-
-function Rule({ label, value, accent = false, tight = false }) {
-    return (
-        <div className={`flex-1 px-3 text-center ${tight ? 'py-1' : 'py-3'}`}>
-            <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">{label}</div>
-            <div className={`mt-1 font-heading text-xl font-bold ${accent ? 'text-accent' : 'text-textPrimary'}`}>
-                {value}
-            </div>
-        </div>
-    );
-}
 
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
@@ -202,24 +192,33 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         }
     }, [fools, tower]);
 
-    // Value drain. Restarts whenever the card changes; floors at one tick's
+    // Value drain. Restarts whenever the card changes; floors at one base tick's
     // worth so a card is never literally worthless. Once it is on the floor
     // the drain moves to the score itself: sit on a card and what you have
-    // banked starts to go, until you answer, skip, or reach zero.
+    // banked starts to go, until you answer, skip, or reach zero. The ticks
+    // come faster the longer the card has been up (drainFor), so neither the
+    // card nor a big bank buys a long think - and the number counts down
+    // rather than jumping, since the hurry is in the ticks, not the step.
     const [bleeding, setBleeding] = useState(false);
     useEffect(() => { setBleeding(false); }, [card]);
     useEffect(() => {
         if (phase !== 'playing' || !card || paused) return undefined;
-        const step = card.multiplier;
-        const id = setInterval(() => {
+        const base = card.multiplier;
+        const next = () => drainFor(base, cleared, (performance.now() - dealtAt.current) / 1000);
+        let id;
+        const tick = () => {
+            const { ms, step } = next();
             setValue((v) => {
-                if (v > step) return v - step;
+                if (v - step > base) return v - step;
+                if (v > base) return base; // down to the floor; the bank starts going next tick
                 setBleeding(true);
                 setScore((s) => Math.max(0, s - step));
-                return step;
+                return base;
             });
-        }, tickMsFor(card.multiplier, cleared));
-        return () => clearInterval(id);
+            id = setTimeout(tick, ms);
+        };
+        id = setTimeout(tick, next().ms);
+        return () => clearTimeout(id);
     }, [phase, card, cleared, paused]);
 
     const pause = useCallback(() => {
@@ -263,11 +262,17 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     // The tower follows the run: what is left of the card, each brick the score loses, what is being typed, a pause.
     useEffect(() => { if (tower && card && phase === 'playing') T.current?.value(value / (START_SCORE * card.multiplier)); }, [tower, value, card, phase]);
-    const scoreWas = useRef(score);
+    // (a brick for every base step the bank loses, however small the ticks that take it)
+    const scoreWas = useRef(score), owed = useRef(0);
+    useEffect(() => { owed.current = 0; }, [card]);
     useEffect(() => {
-        if (tower && phase === 'playing' && bleeding && score < scoreWas.current) T.current?.bleed();
+        if (tower && phase === 'playing' && bleeding && score < scoreWas.current) {
+            owed.current += scoreWas.current - score;
+            const per = card?.multiplier ?? 1;
+            while (owed.current >= per) { owed.current -= per; T.current?.bleed(); }
+        }
         scoreWas.current = score;
-    }, [tower, score, bleeding, phase]);
+    }, [tower, score, bleeding, phase, card]);
     useEffect(() => { if (tower) T.current?.typing(phase === 'playing' && !paused ? entry : ''); }, [tower, entry, phase, paused]);
     useEffect(() => { if (tower) T.current?.pause(paused); }, [tower, paused]);
     // a short screen closes the card up, so the tower keeps a strip above the keyboard
@@ -596,8 +601,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             <div className="text-center">
                 <div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>{card.prompt.label}</div>
             </div>
-            <div className={`flex gap-2 ${tight ? 'mt-1' : fools ? 'mt-3' : 'mt-5'}`}>
-                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} tight={tight} />)}
+            <div className={tight ? 'mt-1' : fools ? 'mt-3' : 'mt-5'}>
+                <Rules card={card} tight={tight} />
             </div>
 
             {fools ? (
@@ -731,8 +736,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 </div>
             </div>
 
-            <div className="mt-5 flex gap-2">
-                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} />)}
+            <div className="mt-5">
+                <Rules card={card} />
             </div>
 
             {/* Entry: the four options in Fool's mode, the input otherwise */}

@@ -7,7 +7,7 @@ import { hasCloud } from '../lib/supabase';
 import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 import { BrickCell, BrickShield } from './BrickArt';
-import { rulesInOrder } from '../game/engine';
+import { Rules } from './Rules';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -60,15 +60,6 @@ function RoomCode({ code }) {
             </div>
             <p aria-live="polite" className="sr-only">{copied ? `Room code ${spelled} copied` : ''}</p>
         </section>
-    );
-}
-
-function Rule({ label, value, accent = false }) {
-    return (
-        <div className="flex-1 px-3 py-2 text-center">
-            <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">{label}</div>
-            <div className={`mt-1 font-heading text-xl font-bold ${accent ? 'text-accent' : 'text-textPrimary'}`}>{value}</div>
-        </div>
     );
 }
 
@@ -522,9 +513,7 @@ export default function Duel({ onExit }) {
 
             {/* ── middle: the card, centred, and your answer ───────────────── */}
             <div className="mt-6 text-center font-heading text-3xl font-bold tracking-tight">{card.prompt.label}</div>
-            <div className="mt-3 flex gap-2">
-                {rulesInOrder(card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} />)}
-            </div>
+            <Rules card={card} className="mt-3" />
             {/* the line you write on is the clock: the round's time, red, draining to grey */}
             <div className={`mt-5 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                 <input

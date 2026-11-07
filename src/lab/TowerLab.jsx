@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createTowerScene, CELL, OMEN } from '../tower/towerScene';
 import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
-import { drawCard, checkWord, makeRng, tickMsFor, knownAnswers, optionsFor, rulesInOrder } from '../game/engine';
+import { drawCard, checkWord, makeRng, drainFor, knownAnswers, optionsFor } from '../game/engine';
+import { Rules } from '../components/Rules';
 import { loadLexicon } from '../game/lexicon';
 import { byId as arcanaById } from '../game/arcana';
 import { play, unlock, soundOn } from '../lib/sfx';
@@ -43,15 +44,6 @@ import { startScore, stopScore, setIntensity, dipScore } from '../lib/score';
  */
 const START_SCORE = 100, SKIP_PENALTY = 20, STEP_MS = 33, RUSH = 20;
 const BAND_H = 56, CARD_H = 350, CARD_H_TIGHT = 222, CARD_H_FOOL = 384; // px: the top band; the card, and the card with the keyboard up
-
-function Rule({ label, value, accent = false, tight = false }) {
-    return (
-        <div className={`flex-1 px-3 text-center ${tight ? 'py-1' : 'py-3'}`}>
-            <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">{label}</div>
-            <div className={`mt-1 font-heading text-xl font-bold ${accent ? 'text-accent' : 'text-textPrimary'}`}>{value}</div>
-        </div>
-    );
-}
 
 const KEYS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 function FakeKeyboard() {
@@ -155,7 +147,7 @@ export default function TowerLab() {
             g.unlock = g.recent.length && card.multiplier > g.maxMult ? { rules: card.constraints.length + 1, mult: card.multiplier } : null;
             g.maxMult = Math.max(g.maxMult, card.multiplier);
             g.recent = [...g.recent.slice(-5), card];
-            Object.assign(g, { card, value: START_SCORE * card.multiplier, bleeding: false, bleedFor: 0, tickAcc: 0, rush: false, message: '', overridable: false, hintUsed: false });
+            Object.assign(g, { card, value: START_SCORE * card.multiplier, dealtClock: g.clock, bleeding: false, bleedFor: 0, owed: 0, tickAcc: 0, rush: false, message: '', overridable: false, hintUsed: false });
             release();
             if (g.fool) { g.options = optionsFor(card, g.rng); g.struck = []; }
             scene().deal(card.multiplier);
@@ -169,7 +161,7 @@ export default function TowerLab() {
         // A run opens on a countdown: three stones of footing, then the first card.
         function start({ countdown = true } = {}) {
             clearTimeout(G.current?.again);
-            const g = { fool: live.current.fool, options: [], struck: [], phase: countdown ? 'intro' : 'playing', count: 3, landed: false, rng: makeRng(), recent: [], used: new Set(), beats: new Set(), score: START_SCORE, peak: START_SCORE, cleared: 0, maxMult: 1, clock: 0, card: null, value: 0 };
+            const g = { fool: live.current.fool, options: [], struck: [], phase: countdown ? 'intro' : 'playing', count: 3, landed: false, rng: makeRng(), recent: [], used: new Set(), beats: new Set(), score: START_SCORE, peak: START_SCORE, cleared: 0, maxMult: 1, clock: 0, dealtClock: 0, card: null, value: 0 };
             G.current = g;
             scene().setFool(g.fool);
             scene().reset();
@@ -277,12 +269,15 @@ export default function TowerLab() {
             deal();
         }
 
-        function drainTick(g) {
-            const step = g.card.multiplier;
-            if (g.value > step) { g.value -= step; scene().setValue(g.value / (START_SCORE * step)); return; }
-            g.value = step; g.rush = false; g.bleeding = true;
+        function drainTick(g, step) {
+            // the game's drain (drainFor): small steps, ticks that hurry the longer the card has been up
+            const base = g.card.multiplier;
+            if (g.value - step > base) { g.value -= step; scene().setValue(g.value / (START_SCORE * base)); return; }
+            if (g.value > base) { g.value = base; scene().setValue(g.value / (START_SCORE * base)); return; }
+            g.rush = false; g.bleeding = true;
             g.score = Math.max(0, g.score - step);
-            scene().bleedTick();
+            g.owed += step;
+            while (g.owed >= base) { g.owed -= base; scene().bleedTick(); } // a brick per base step the bank loses
             const now = performance.now();
             if (now - live.current.lastBrick > 120) { live.current.lastBrick = now; tower('brick'); } // however fast the lab runs, a brick at a time
             if (g.score <= 0) over();
@@ -324,9 +319,13 @@ export default function TowerLab() {
             g.clock += ms; g.tickAcc += ms;
             const mark = () => g.value + g.score * 1e7 + (g.bleeding ? 0.5 : 0);
             const before = mark();
-            const tickMs = tickMsFor(g.card.multiplier, g.cleared) / (g.rush ? RUSH : 1);
             let guard = 0;
-            while (g.tickAcc >= tickMs && g.phase === 'playing' && guard++ < 40) { g.tickAcc -= tickMs; drainTick(g); }
+            while (g.phase === 'playing' && guard++ < 60) {
+                const { ms, step } = drainFor(g.card.multiplier, g.cleared, (g.clock - g.dealtClock) / 1000);
+                const tickMs = ms / (g.rush ? RUSH : 1);
+                if (g.tickAcc < tickMs) break;
+                g.tickAcc -= tickMs; drainTick(g, step);
+            }
             if (g.phase === 'playing') { tension(g, STEP_MS); follow(g); }
             if (g.phase === 'playing' && live.current.auto) bot(g);
             if (G.current === g && g.phase === 'playing' && before !== mark()) sync();
@@ -345,6 +344,7 @@ export default function TowerLab() {
             onZap: () => lab.tower('zap'),
             onFall: (dur, floating) => { if (!floating) { lab.tower('fall', { dur }); return lab.tower('rip', { dur }); } lab.tower('chute'); lab.tower('whistle', { dur }); },
             onGround: () => lab.tower('splat'),
+            onRelic: (name, opts) => lab.tower(name, opts),
             onOver: () => { const g = G.current; g.landed = true; if (g.fool) lab.game('laugh'); lab.sync(); g.again = setTimeout(() => { if (live.current.auto && G.current === g) lab.start(); }, 6500); },
         });
         sceneRef.current = scene;
@@ -407,9 +407,7 @@ export default function TowerLab() {
                         {playing ? (
                             <div>
                                 <div className="text-center"><div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl'}`}>{v.card.prompt.label}</div></div>
-                                <div className={`flex gap-2 ${tight ? 'mt-1' : foolish ? 'mt-3' : 'mt-5'}`}>
-                                    {rulesInOrder(v.card).map((r) => <Rule key={`${r.label}-${r.value}`} label={r.label} value={r.value} accent={r.accent} tight={tight} />)}
-                                </div>
+                                <Rules card={v.card} tight={tight} className={tight ? 'mt-1' : foolish ? 'mt-3' : 'mt-5'} />
                                 {foolish ? (
                                     /* Fool's mode: the four options, as the game lays them out; each is a block on the hoist below */
                                     <div className="mt-3">
@@ -486,6 +484,7 @@ export default function TowerLab() {
                         <Btn onClick={() => lab.start()}>Restart</Btn>
                         <Btn onClick={() => lab.jump(8)}>To 5×</Btn>
                         <Btn onClick={() => lab.jump(16)}>To 25×</Btn>
+                        <Btn onClick={() => lab.jump(41)}>To 125×</Btn>
                     </div>
 
                     <Label>Make it happen</Label>

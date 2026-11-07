@@ -11,7 +11,7 @@ import { wordnetCategories } from './wordnet';
 import { brandCategories } from './brands';
 import { morePrompts, moreCommon, moreTags } from './more';
 import { wideCategories, wideTags } from './more2';
-import { popPrompts, popCommon, popWide, popTags, popTier1, popTier3 } from './more3';
+import { popPrompts, popCommon, popWide, popTags, popAlso, popTier1, popTier3 } from './more3';
 import { variants } from './spelling';
 import { isWord, inLexicon, lexiconReady } from './lexicon';
 import { learned } from './sage';
@@ -142,6 +142,25 @@ function buildIndex() {
             if (!w) continue;
             if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
             if (!Encyclopedia[w].tags.includes(tag)) Encyclopedia[w].tags.push(tag);
+        }
+    }
+    // A category that takes other categories wholesale (popAlso): a snack is most
+    // food short of a meal, so A Snack accepts the fruit, the sweets, the cereals...
+    // Only what is accepted widens; the cards are still dealt from its own list.
+    for (const key in popAlso) {
+        const { cats = [], words = [], not = [] } = popAlso[key];
+        const skip = new Set(not.map((w) => w.trim().toLowerCase()));
+        const extra = new Set(words.map((w) => w.trim().toLowerCase()));
+        for (const cat of cats) {
+            for (const w of megaDB[cat] || []) extra.add(w.trim().toLowerCase());
+            for (const w in Encyclopedia) if (Encyclopedia[w].categories.includes(cat)) extra.add(w);
+        }
+        if (!megaDB[key]) megaDB[key] = [];
+        for (const w of extra) {
+            if (!w || skip.has(w)) continue;
+            megaDB[key].push(w);
+            if (!Encyclopedia[w]) Encyclopedia[w] = blankEntry(w);
+            if (!Encyclopedia[w].categories.includes(key)) Encyclopedia[w].categories.push(key);
         }
     }
 
@@ -323,13 +342,14 @@ export function multiplierFor(constraintCount) {
 // PAYOFF is stepped. Extra rules arrive at fixed thresholds and the multiplier
 // is 5^n, so crossing a threshold is a felt jump in points rather than a
 // drift. Smoothing this would be the wrong fix: the step IS the reward. The
-// gaps double (8, then 16) so the time between jumps feels exponential too.
+// gaps grow (8, 8, then 25) so the last step is a long run's reward.
 
 const WARMUP_MEMORY = 12;   // the first card of a run skips the prompts of the last run's early cards
 export const WARMUP_CARDS = 5;
 export const EARLY_CARDS = 12;   // the stretch of a run that steers clear of the last few runs' pairs  // tier-1 prompts, STARTS WITH, no extra rules
 export const RULE_2_AT = 8;     // second rule, 5x
 export const RULE_3_AT = 16;    // third rule, 25x
+export const RULE_4_AT = 41;    // fourth rule, 125x: after 25 cards at three
 
 // How hard a prompt is to answer cold. 1: concrete, instant recall. 2: concrete
 // but narrower, or a physical property you can picture. 3: situational or
@@ -374,9 +394,32 @@ function pickRule(rng, cardsCleared) {
 // card is always worth roughly the same stretch of nerve; and the whole thing
 // tightens a little with every card cleared, down to a floor.
 export function tickMsFor(multiplier, cardsCleared = 0) {
-    const scale = multiplier >= 25 ? 3 : multiplier >= 5 ? 2 : 1;
+    const scale = multiplier >= 125 ? 3.5 : multiplier >= 25 ? 3 : multiplier >= 5 ? 2 : 1;
     const base = Math.max(140, 200 - 4 * Math.max(0, cardsCleared - WARMUP_CARDS));
     return base * scale;
+}
+
+// The drain hurries. A card's first seconds go at the tick's rate; past a grace
+// the rate grows, so sitting on a card costs more the longer it goes on - and
+// once the card is on the floor and the bank is bleeding, a big bank is no
+// longer a long rest: the same seconds of dithering take ever more of it.
+// At 25x: the card lasts ~27 s instead of 42; a 12,000 bank sat on is gone in
+// about a minute instead of four.
+export const DRAIN_GRACE = 8;    // seconds a card drains at its base rate
+export const DRAIN_DOUBLE = 12;  // seconds past that for the rate to grow by another base rate (x2 at 20 s, x3 at 32 s)
+export const DRAIN_MAX = 5;      // the rate never passes this many times the base
+export const hurryFor = (secondsOnCard = 0) => Math.min(DRAIN_MAX, 1 + Math.max(0, secondsOnCard - DRAIN_GRACE) / DRAIN_DOUBLE);
+
+// How the drain shows: `step` points every `ms`. A countdown, not a skip: from
+// 25x the step is a fifth of the multiplier (5s, then 25s), and the hurry comes
+// as faster ticks, not bigger ones. Only once the ticks would come faster than
+// the eye follows (TICK_FLOOR) does the step grow instead, to keep the rate.
+const TICK_FLOOR = 50;
+export function drainFor(multiplier, cardsCleared = 0, secondsOnCard = 0) {
+    const unit = multiplier >= 25 ? multiplier / 5 : multiplier;
+    const ms = (tickMsFor(multiplier, cardsCleared) * unit) / multiplier / hurryFor(secondsOnCard);
+    if (ms >= TICK_FLOOR) return { ms, step: unit };
+    return { ms: TICK_FLOOR, step: Math.round((unit * TICK_FLOOR) / ms) };
 }
 
 // The first few cards are a warm-up, so people get into the flow before the
@@ -442,7 +485,7 @@ function pickPrompt(rng, list, recent) {
 const CORE_N = 45;
 const CORE_N_HARD = 120;      // the hard level reaches this far into a curated list
 const MIN_ANSWERS = 4;        // no extra rule, or one or two: a real choice of easy answers
-const MIN_ANSWERS_HARD = 3;   // three rules at once: still more than one way in
+const MIN_ANSWERS_HARD = 3;   // three or four rules at once: still more than one way in
 const WARMUP_ANSWERS = 4;
 const ROOMY = 2;              // a card this many answers above its floor is taken at once
 // Knowledge categories: fair to most players only with a gentle card. They need
@@ -490,7 +533,7 @@ export function knownAnswers(card) {
 }
 
 function drawStandardCard(rng, cardsCleared, recent = [], { score = 0, used = null, openers = [] } = {}) {
-    const wantRun = cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
+    const wantRun = cardsCleared >= RULE_4_AT ? 3 : cardsCleared >= RULE_3_AT ? 2 : cardsCleared >= RULE_2_AT ? 1 : 0; // extra rules the run has earned
     // The deck: the categories this stage admits, fresh ones first (none repeats
     // in a run while another is left). Knowledge categories come at their
     // everyday level - household names (Picasso, Einstein) - like any other
