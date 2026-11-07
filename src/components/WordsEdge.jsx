@@ -511,7 +511,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">Game over</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
                 <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
-                    Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared{fools ? " · Fool's mode, the score isn't kept" : ''}
+                    Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
                 </p>
 
                 {/* The stage: the whole arcana, paged with the triangles, opening on the
