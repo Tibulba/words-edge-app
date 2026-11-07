@@ -32,6 +32,7 @@ const TowerStage = forwardRef(function TowerStage({ look = 'mason', stageTop = 0
             },
             onOver: () => { const r = run.current; if (r.fool) play('laugh'); r.onLanded?.(); },
             onGround: () => towerSound('splat'),
+            onRelic: (name, opts) => towerSound(name, opts),
         });
         scene.current = s;
         const ro = new ResizeObserver(() => s.resize());

@@ -51,6 +51,7 @@
  */
 import { drawText, textWidth } from './pixelFont';
 import { drawBuilder, drawCrushed, BUILDER_W } from './builders';
+import { makeFinisher, shedOf } from './finishers';
 import { COL, MATS, hash, wall } from '../lib/brickwork';
 
 export const CELL = 3;
@@ -99,7 +100,8 @@ function line(x0, y0, x1, y1, plot) {
 
 // onFall(dur, floating): the builder is away, for `dur` seconds. onGround: a run's builder has hit the ground.
 // onZap: the eye's bolt, in Fool's mode. onOver: the ending has played out (a run's, a beat after the ground).
-export function createTowerScene(canvas, { onOver = null, onFall = null, onZap = null, onGround = null } = {}) {
+// onRelic(name, opts): a finisher's sound (finishers.js) - what the look's own things sound like, coming down after him.
+export function createTowerScene(canvas, { onOver = null, onFall = null, onZap = null, onGround = null, onRelic = null } = {}) {
     const ctx = canvas.getContext('2d');
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let W = 1, H = 1, geo = null, stageTop = 0, builder = 'mason', fool = false;
@@ -144,7 +146,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
             storeys: [], erosion: 0, parts: [], camV: 0,
             fraction: 1, fracShown: 1, tier: 1, ti: 0, heat: 0, bleeding: false, typing: '',
             hoist: false, hoistT0: S.t, gantry: true, hop: -9, dustAt: null, thud: null, pops: [], ring: -9, intro: null,
-            sweep: null, sea: 0, over: null, shake: 0, flash: 0, gore: 0, bolt: null, crack: null,
+            sweep: null, sea: 0, over: null, shake: 0, flash: 0, gore: 0, bolt: null, crack: null, finisher: null,
             eyeOpen: 0.5, blinkAt: -9, nextBlink: S.t + 2.5, worry: 0,
         });
         addStorey({ fullH: geo.foundation, tier: 1, door: true });
@@ -341,13 +343,18 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
     }
     const foolAt = () => ({ x: geo.x0 - 13, y: geo.topY + foolDrop() }); // the middle of him, at his feet
     const builderX = () => Math.max(1, Math.min(W - BUILDER_W - 1, geo.x0 - 12)); // where the builder stands, left edge
+    // The look's finisher (finishers.js): made as the fall starts, so what he carried comes down with him; landed at the crush.
+    const finisherEnv = (instant = false) => ({ x: builderX(), gy: geo.topY, W, part, sound: (name, opts) => onRelic?.(name, opts), instant, at: () => ({ x: builderX(), y: geo.topY }) });
     // A run's builder hits the ground. The figure is flattened where it lands (drawWorker), and this is the rest:
-    // a burst of red that lands as a stain round the body, a few bits that go further, the sky lit red, the shake.
-    // `instant` lays the stain without the burst, for an ending cut short.
+    // a burst of red that lands as a stain round the body, a few bits that go further, the sky lit red, the shake -
+    // and then the look's own finisher (finishers.js), a beat behind him. `instant` lays the stain without the
+    // burst, and the finisher at its end, for an ending cut short.
     function crush(instant = false) {
         const o = S.over, gy = geo.topY, mx = builderX() + 4;
         o.landed = true; o.landT = instant ? S.t - 9 : S.t;
         S.camH = 0; S.camV = 0;
+        if (instant || still) S.finisher = makeFinisher(builder, finisherEnv(true));
+        else { S.finisher = S.finisher || makeFinisher(builder, finisherEnv()); S.finisher?.land(); }
         const stain = (vx, vy, n) => { for (let i = 0; i < n; i++) part({ x: mx + (Math.random() - 0.5) * 4, y: gy - 2, vx: (Math.random() - 0.5) * vx, vy: -Math.random() * vy, g: 240, color: Math.random() < 0.65 ? COL.red : COL.blood, life: 4, floor: gy, stick: true, sink: Math.floor(Math.random() * 3) }); };
         if (instant) {
             for (let i = 0; i < 70; i++) { const d = (Math.random() + Math.random() - 1) * 14; part({ x: mx + d, y: gy + Math.floor(Math.random() * 3), color: Math.random() < 0.65 ? COL.red : COL.blood, life: 4, stuck: true }); }
@@ -397,7 +404,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
         if (!o || o.landed) return;
         if (!o.fool && !o.struck) struck(); // the bolt's damage, without the wait
         if (o.fool) { o.dropped = true; o.zapped = true; }
-        S.bolt = null; S.flash = 0; S.gore = 0; S.shake = 0; S.parts = [];
+        S.bolt = null; S.flash = 0; S.gore = 0; S.shake = 0; S.parts = []; S.finisher = null;
         if (S.crack) { S.crack.front = 0; S.crack.doneAt = S.t - 9; }
         o.started = true; o.landed = true; o.told = true; o.landT = S.t - 9; S.camH = 0; S.camV = 0;
         if (!o.fool) crush(true);
@@ -471,7 +478,10 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
                 if (t - o.t0 >= OMEN) struck();
             }
             // it strikes twice, and the second stroke throws him off: no standing about at the top
-            if (o.struck && !o.started && t - o.ts > HOLD) { o.started = true; o.again = true; S.flash = 0.8; o.from = S.camH; o.t1 = t; o.dur = Math.max(0.35, Math.min(3, o.from / 140)); onFall?.(o.dur, false); }
+            if (o.struck && !o.started && t - o.ts > HOLD) {
+                o.started = true; o.again = true; S.flash = 0.8; o.from = S.camH; o.t1 = t; o.dur = Math.max(0.35, Math.min(3, o.from / 140)); onFall?.(o.dur, false);
+                if (!still) S.finisher = makeFinisher(builder, finisherEnv()); // what he carried, knocked loose, comes down with him
+            }
             if (o.landed && !o.told && t - o.landT > SPLAT) { o.told = true; onOver?.(); } // the ground has had its moment
             // loose stone comes down after him, for a moment, and lies where it lands
             if (o.landed && !still && t - o.landT > 0.1 && t - o.landT < 0.8 && Math.random() < dt * 20) part({ x: geo.x0 - 6 + Math.random() * (geo.tw + 12), y: -3, vx: (Math.random() - 0.5) * 10, vy: 90 + Math.random() * 80, g: 300, w: 2 + Math.round(Math.random()), h: 2, color: Math.random() < 0.5 ? COL.red : COL.blood, life: 3, floor: geo.topY - 1, stick: true });
@@ -513,6 +523,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
         if (S.hoist && !S.bleeding && !o && t > S.hoistT0 + 0.3 && S.fracShown > 0.03 && Math.random() < dt * 18) {
             part({ x: geo.x0 + 4 + Math.random() * (geo.tw - 8), y: geo.topY - hoistGap(S.fracShown), vy: 12, g: 170, color: Math.random() < 0.5 ? COL.blood : COL.deep, life: 1.2, floor: geo.topY });
         }
+        S.finisher?.update(dt);
         for (const p of S.parts) {
             if (p.stuck) continue;
             p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
@@ -800,6 +811,8 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
     function drawWorker(sh) {
         const t = S.t, o = S.over;
         let x = geo.x0 - 12, y = geo.topY + sh, pose = 'a', flip = false, bone = false, chute = 0;
+        // thrown off: what he carried has come loose (the finisher has it) and is not on him from here on
+        const shed = o && !o.fool && o.started && S.finisher ? shedOf(builder) : null;
         if (o && o.fool) { // he is in no danger, though for half a second nobody knows it
             y += foolDrop();
             if (o.landed) { pose = 'b'; x -= 5; const hop = (t - o.landT - 0.25) / 0.4; if (hop > 0 && hop < 1) y -= Math.round(Math.sin(Math.PI * hop) * 5); }
@@ -815,7 +828,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
                 if (a <= spread - 3 || hash(dx, 3) > 0.4) ctx.fillRect(x + 4 + dx, y, 1, 1);
                 if (a < spread * 0.7 && hash(dx, 5) > 0.3) ctx.fillRect(x + 4 + dx, y + 1, 1, 1);
             }
-            drawCrushed(ctx, builder, x, y);
+            drawCrushed(ctx, builder, x, y, { shed });
             return;
         }
         else if (o && o.started) { pose = 'b'; flip = Math.floor(t * 7) % 2 === 1; x += Math.round(Math.sin(t * 9)); bone = t - o.ts < HOLD + 0.12; } // the second stroke, through him
@@ -827,7 +840,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
             if (hop > 0 && hop < 1) { y -= Math.round(Math.sin(Math.PI * hop) * 5); pose = 'b'; }
         }
         x = Math.max(1, Math.min(W - BUILDER_W - 1, x));
-        drawBuilder(ctx, fool ? 'fools-cap' : builder, pose, x, y, { flip, bone });
+        drawBuilder(ctx, fool ? 'fools-cap' : builder, pose, x, y, { flip, bone, shed });
         if (chute > 0) { // the parachute the eye threw him: it snaps out wide, a row at a time
             const cy = y - 23, rows = ['..rrbbbrr..', '.rrrbbbrrr.', 'rrrrbbbrrrr', 'r..r.b.r..r'];
             rows.slice(0, Math.max(1, Math.round(rows.length * chute))).forEach((row, r) => {
@@ -889,6 +902,7 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
         drawHoist(up);
         if (plank) drawWorker(sh);
         drawParts();
+        S.finisher?.draw(ctx, sh); // what came down after him, over the stain
         // what a word was worth, rising off the storey it made
         S.pops = S.pops.filter((p) => S.t - p.t0 < 1.1);
         for (const p of S.pops) {

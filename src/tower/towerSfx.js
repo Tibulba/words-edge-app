@@ -175,6 +175,75 @@ const SFX = {
             noise(c, env(c, m, at, { a: 0.001, d: 0.03 + Math.random() * 0.03, peak: 0.18 + Math.random() * 0.2 }), at, 0.07, { filter: 'bandpass', f, q: 4, sweep: f * 0.5 });
         }
     },
+
+    // ── The finishers (finishers.js): what the look's own things sound like, coming down after him ──
+    // cloth landing: a cap, a hat, the towel. `f` is how heavy: lower is thicker
+    cloth(c, m, t, { f = 700, peak = 0.35 }) {
+        noise(c, env(c, m, t, { a: 0.006, d: 0.12, peak }), t, 0.15, { f, q: 0.8, sweep: f * 0.4 });
+    },
+    // paper: a crown, a page, the hyphen - a dry crackle
+    paper(c, m, t, { peak = 0.3 }) {
+        noise(c, env(c, m, t, { a: 0.002, d: 0.1, peak }), t, 0.13, { filter: 'bandpass', f: 2600, q: 1.5, sweep: 1400 });
+        for (let i = 0; i < 3; i++) { const at = t + 0.03 + Math.random() * 0.12; noise(c, env(c, m, at, { a: 0.001, d: 0.02, peak: peak * 0.6 }), at, 0.03, { filter: 'bandpass', f: 3200 + Math.random() * 1500, q: 4 }); }
+    },
+    // wood: a hollow knock - a hat's brim, a staff, a wheel's rim
+    wood(c, m, t, { f = 300, peak = 0.4 }) {
+        tone(c, env(c, m, t, { a: 0.001, d: 0.09, peak }), t, 0.1, { type: 'triangle', f, sweep: f * 0.6 });
+        noise(c, env(c, m, t, { a: 0.001, d: 0.025, peak: peak * 0.7 }), t, 0.04, { filter: 'bandpass', f: 1800, q: 2 });
+    },
+    // metal: a ring with a bit of clang in it - the hammer, the asterisk
+    metal(c, m, t, { f = 1500, peak = 0.35 }) {
+        for (const [k, p, d] of [[1, 1, 0.5], [1.48, 0.6, 0.35], [2.73, 0.4, 0.25]]) tone(c, env(c, m, t, { a: 0.001, d, peak: peak * p }), t, d + 0.02, { f: f * k });
+        noise(c, env(c, m, t, { a: 0.001, d: 0.02, peak: peak * 0.8 }), t, 0.03, { filter: 'highpass', f: 2500 });
+    },
+    // the bells on the Fool's cap: three, very small, never quite together
+    jingle(c, m, t, { peak = 0.5 }) {
+        for (let i = 0; i < 3; i++) {
+            const at = t + i * 0.035, f = 3000 + Math.random() * 1800;
+            tone(c, env(c, m, at, { a: 0.001, d: 0.22 + Math.random() * 0.15, peak: peak * (0.5 + Math.random() * 0.4) }), at, 0.4, { f });
+            tone(c, env(c, m, at, { a: 0.001, d: 0.12, peak: peak * 0.25 }), at, 0.2, { f: f * 2.4 });
+        }
+    },
+    // a fist on the ground, a foot in the air
+    thump(c, m, t, { peak = 0.6 }) {
+        tone(c, env(c, m, t, { a: 0.003, d: 0.2, peak }), t, 0.22, { f: 90, sweep: 38 });
+        noise(c, env(c, m, t, { a: 0.002, d: 0.06, peak: peak * 0.4 }), t, 0.08, { f: 500, sweep: 150 });
+    },
+    // the scythe into the ground: the bite, and the shaft quivering after
+    thunk(c, m, t) {
+        tone(c, env(c, m, t, { a: 0.002, d: 0.18, peak: 0.6 }), t, 0.2, { f: 150, sweep: 55 });
+        noise(c, env(c, m, t, { a: 0.001, d: 0.05, peak: 0.4 }), t, 0.07, { f: 900, sweep: 200 });
+        const g = env(c, m, t + 0.02, { a: 0.004, d: 0.45, peak: 0.22 });
+        const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(190, t);
+        const lfo = c.createOscillator(); lfo.frequency.setValueAtTime(22, t); lfo.frequency.exponentialRampToValueAtTime(9, t + 0.5);
+        const depth = c.createGain(); depth.gain.setValueAtTime(30, t); depth.gain.exponentialRampToValueAtTime(2, t + 0.5);
+        lfo.connect(depth); depth.connect(o.frequency); o.connect(g);
+        o.start(t); o.stop(t + 0.55); lfo.start(t); lfo.stop(t + 0.55);
+    },
+    // the wheel rolling off and slowing: ticks that space out
+    rattle(c, m, t, { dur = 1.4 }) {
+        let at = t, gap = 0.05;
+        while (at < t + dur) { noise(c, env(c, m, at, { a: 0.001, d: 0.02, peak: 0.3 }), at, 0.03, { filter: 'bandpass', f: 900 + Math.random() * 700, q: 3 }); at += gap; gap *= 1.09; }
+    },
+    // the wheel over on its side: a few knocks, quick then done
+    clatter(c, m, t) {
+        for (let i = 0; i < 4; i++) SFX.wood(c, m, t + i * (0.05 + i * 0.03), { f: 260 + Math.random() * 120, peak: 0.4 - i * 0.07 });
+    },
+    // a devil catching fire: the whoosh as it takes, a low roar that holds and dies, crackling all through. `big` is the ruler's
+    fire(c, m, t, { big = false }) {
+        const dur = big ? 4 : 2.6, peak = big ? 0.5 : 0.3;
+        noise(c, env(c, m, t, { a: 0.1, d: 0.35, peak: peak * 1.1 }), t, 0.5, { filter: 'bandpass', f: 500, q: 0.8, sweep: 2600 }); // it takes
+        const g = c.createGain();
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.3); g.gain.setValueAtTime(peak, t + dur * 0.5); g.gain.linearRampToValueAtTime(0, t + dur);
+        g.connect(m);
+        noise(c, g, t, dur, { f: big ? 1100 : 800, q: 0.6, sweep: 260 }); // the roar
+        for (let i = 0, n = big ? 26 : 13; i < n; i++) { const at = t + 0.1 + Math.random() * (dur - 0.4); noise(c, env(c, m, at, { a: 0.001, d: 0.012 + Math.random() * 0.02, peak: 0.2 + Math.random() * 0.2 }), at, 0.04, { filter: 'bandpass', f: 1800 + Math.random() * 3200, q: 5 }); }
+    },
+    // the speech bubble going
+    pop(c, m, t) {
+        tone(c, env(c, m, t, { a: 0.001, d: 0.07, peak: 0.5 }), t, 0.08, { f: 700, sweep: 180 });
+        noise(c, env(c, m, t, { a: 0.001, d: 0.02, peak: 0.4 }), t, 0.03, { filter: 'highpass', f: 2000 });
+    },
 };
 
 /* Play one by name, `delay` seconds from now. Silent until the audio context has been woken by a gesture. */
