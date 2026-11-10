@@ -34,7 +34,12 @@ export const ARCANA = [
     { id: 'hierophant', numeral: 'V', name: 'The Hierophant', reading: 'Three rules. One word. Ordained.', earn: 'Cleared a card carrying three letter rules at once', art: '/assets/arcana/the-hierophant.webp' },
     { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you eventually.', earn: 'Solved at the last possible second', glyph: 'w' },
     { id: 'dictionary', numeral: 'IX', name: "The Devil's Dictionary", reading: 'Not in the dictionary. Yet.', earn: '"I\'m right" used 3 or more times', art: '/assets/arcana/the-devils-dictionary.webp' },
+    // The two that stand apart from the run itself: the whole deck held, and the top of the board.
+    { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, face up.', earn: 'Every other card, held', glyph: 'C' },
+    { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word stands higher.', earn: 'The top of the all-time board', glyph: '1' },
 ];
+// Cards earned apart from how a run went: The Collector needs every card but these two; One Above All comes from the board.
+const APART = new Set(['collector', 'one-above-all']);
 
 export const byId = (id) => ARCANA.find((c) => c.id === id);
 
@@ -94,7 +99,29 @@ export function dealArcana(stats, before) {
     // triggers unlocks several cards; the end screen pages through them. Only
     // when nothing fires does it fall back to the Deadline.
     const hits = rules.filter(([, test]) => test()).map(([id]) => byId(id));
-    return hits.length ? hits : [byId('deadline')];
+    const dealt = hits.length ? hits : [byId('deadline')];
+    // The Collector: the run that completes the deck earns it too, once.
+    if (collectorDue(dealt)) dealt.push(byId('collector'));
+    return dealt;
+}
+
+/* Does holding `dealt` on top of the collection make it every card but the two apart? (Not once The Collector is held.) */
+function collectorDue(dealt) {
+    const col = collection();
+    if (col.collector) return false;
+    const has = (id) => !!col[id] || dealt.some((c) => c.id === id);
+    return ARCANA.filter((c) => !APART.has(c.id)).every((c) => has(c.id));
+}
+
+/* A card earned after the run was recorded (One Above All, once the board has answered): into the collection it goes. Returns the collection. */
+export function awardCard(card) {
+    const col = collection();
+    const first = !col[card.id];
+    col[card.id] = (col[card.id] || 0) + 1;
+    write(KEY_COLLECTION, col);
+    if (first) write(KEY_NEW, [...new Set([...newArcana(), card.id])]);
+    write(KEY_LAST, card.id);
+    return col;
 }
 
 /* Record the run and the cards it earned. Returns the updated collection. */

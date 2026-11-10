@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createTowerScene, CELL, OMEN } from '../tower/towerScene';
+import { createTowerScene, OMEN } from '../tower/towerScene';
 import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
 import { drawCard, checkWord, makeRng, drainFor, knownAnswers, optionsFor } from '../game/engine';
 import { Rules } from '../components/Rules';
@@ -51,7 +51,7 @@ function FakeKeyboard() {
         <div aria-hidden="true" className="flex h-[342px] flex-col gap-2.5 bg-[#161617] px-1 pb-16 pt-3">
             {KEYS.map((row) => (
                 <div key={row} className="flex justify-center gap-1.5">
-                    {row.split('').map((k) => <span key={k} className="flex h-[42px] w-[32px] items-center justify-center rounded-[5px] bg-[#3a3a3c] font-heading text-[19px] text-white/80">{k}</span>)}
+                    {row.split('').map((k) => <span key={k} className="flex h-[42px] w-[32px] items-center justify-center rounded-[5px] bg-[#3a3a3c] font-heading text-[20px] text-white/80">{k}</span>)}
                 </div>
             ))}
             <div className="flex justify-center gap-1.5">
@@ -360,7 +360,7 @@ export default function TowerLab() {
     }, [lab]);
     useEffect(() => { sceneRef.current?.setBuilder(look); }, [look]);
     // the works stay below the card: tell the scene where the card ends
-    useEffect(() => { sceneRef.current?.setStageTop(Math.round((BAND_H + (fool ? CARD_H_FOOL : keyboard ? CARD_H_TIGHT : CARD_H)) / CELL)); }, [keyboard, fool]);
+    useEffect(() => { sceneRef.current?.setStageTop(BAND_H + (fool ? CARD_H_FOOL : keyboard ? CARD_H_TIGHT : CARD_H)); }, [keyboard, fool]);
 
     const takeOver = () => { if (auto) { setAuto(false); setSpeed(1); lab.setEntry(''); } };
     const v = view;
@@ -415,7 +415,7 @@ export default function TowerLab() {
                                         <div className="mt-3 grid grid-cols-2 gap-2">
                                             {v.options.map((o, i) => {
                                                 const out = v.struck.includes(o.word);
-                                                return <button key={o.word} type="button" onClick={() => { takeOver(); lab.pick(i); }} disabled={out} className={`monolithic-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>{o.word}</button>;
+                                                return <button key={o.word} type="button" onClick={() => { takeOver(); lab.pick(i); }} disabled={out} className={`pixel-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>{o.word}</button>;
                                             })}
                                         </div>
                                     </div>
@@ -460,7 +460,7 @@ export default function TowerLab() {
                             <div className="glitch-in pointer-events-auto w-full px-8 py-16 text-center" style={{ background: 'radial-gradient(closest-side, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.86) 50%, rgba(0,0,0,0) 100%)' }}>
                                 <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{foolish ? 'The folly stood at' : 'The tower stood at'}</p>
                                 <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={foolish ? v.cleared : v.peak} /></div>
-                                <button type="button" onClick={() => lab.start()} className="monolithic-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Build again</button>
+                                <button type="button" onClick={() => lab.start()} className="pixel-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Build again</button>
                             </div>
                         </div>
                     )}

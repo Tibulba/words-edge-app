@@ -3,8 +3,8 @@
  * mode by TowerStage.jsx when the tower flag is on (lib/flags.js), and by the
  * tower lab (tower.html), where every state of it can be called up.
  *
- * One tiny canvas in the gate eye's grain (3 CSS px to a cell), drawn about
- * thirty times a second. The camera is locked to the top of the tower, so the
+ * One tiny canvas in the gate eye's grain (3 CSS px to a cell; 2 on a phone,
+ * see cellFor), drawn about thirty times a second. The camera is locked to the top of the tower, so the
  * player only ever sees the last few storeys and height shows through what
  * drifts past: the ground, birds, a bank of cloud, stars, the eye coming near.
  *
@@ -54,7 +54,16 @@ import { drawBuilder, drawCrushed, BUILDER_W } from './builders';
 import { makeFinisher, shedOf } from './finishers';
 import { COL, MATS, hash, wall } from '../lib/brickwork';
 
+/*
+ * A cell on the screen, in CSS px. 3 is the gate eye's grain. A phone gets 2: the works are the same number
+ * of cells whatever the screen, so at 3 they left a phone with its keyboard up a strip some fifty cells
+ * tall - a gantry jammed under the card, the eye squeezed against the edge. At 2 the same strip is half as
+ * tall again in cells and the tower two thirds as wide, with room beside it. Whole numbers only: the ground
+ * and the cloud are dithered cell by cell, and a cell that is not a whole number of screen pixels bands.
+ */
 export const CELL = 3;
+const PHONE_W = 520; // the app's column: anything this narrow is a phone
+export const cellFor = (width) => (width <= PHONE_W ? 2 : CELL);
 export const OMEN = 1.4;   // seconds between a run being lost and the bolt: the held breath
 const matOf = (tier, crooked) => (crooked ? MATS.ash : tier >= 25 ? MATS.glass : tier >= 5 ? MATS.stone : MATS.mud);
 
@@ -104,7 +113,7 @@ function line(x0, y0, x1, y1, plot) {
 export function createTowerScene(canvas, { onOver = null, onFall = null, onZap = null, onGround = null, onRelic = null } = {}) {
     const ctx = canvas.getContext('2d');
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    let W = 1, H = 1, geo = null, stageTop = 0, builder = 'mason', fool = false;
+    let W = 1, H = 1, cell = CELL, geo = null, stageTop = 0, stageTopPx = 0, builder = 'mason', fool = false;
     let stars = [], groundImg = null, hoistImgs = {};
     let raf = 0, last = 0, dead = false, held = false, nextId = 1;
     const S = { t: 0, storeys: [], parts: [], erosion: 0 };
@@ -252,9 +261,10 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
     }
     function resize() {
         const r = canvas.parentElement.getBoundingClientRect();
-        W = Math.max(60, Math.ceil(r.width / CELL)); H = Math.max(40, Math.ceil(r.height / CELL));
+        cell = cellFor(r.width); stageTop = Math.round(stageTopPx / cell);
+        W = Math.max(60, Math.ceil(r.width / cell)); H = Math.max(40, Math.ceil(r.height / cell));
         canvas.width = W; canvas.height = H;
-        canvas.style.width = `${W * CELL}px`; canvas.style.height = `${H * CELL}px`;
+        canvas.style.width = `${W * cell}px`; canvas.style.height = `${H * cell}px`;
         ctx.imageSmoothingEnabled = false;
         layout();
     }
@@ -947,7 +957,8 @@ export function createTowerScene(canvas, { onOver = null, onFall = null, onZap =
         resize, reset, intro, deal, setValue, setTyping, hint, bleedTick, land, skip, strike, snap, slip, skipEnding,
         setPaused(on) { held = !!on; },
         setFool(on) { fool = !!on; }, // takes effect from the next reset
-        setStageTop(cells) { if (cells !== stageTop) { stageTop = cells; layout(); } },
+        // where the card ends, in CSS px from the top of the screen: the works are kept below it
+        setStageTop(px) { stageTopPx = px; const cells = Math.round(px / cell); if (cells !== stageTop) { stageTop = cells; layout(); } },
         setBuilder(id) { builder = id; },
         destroy() { dead = true; cancelAnimationFrame(raf); },
     };

@@ -116,7 +116,7 @@ export default function ShareModal({ open, onClose, url, text, title, preview })
         // included (z 90), which used to hide the sheet behind the game.
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 pt-36 md:pt-44" role="presentation">
             <div className="absolute inset-0 bg-black/70" onClick={onClose} aria-hidden="true" />
-            {/* The box has cut corners (a clip-path), so the card that pops
+            {/* The box has pixel corners (a clip-path), so the card that pops
                 out of it and the close on its corner live beside the box, not
                 inside it. The glitch-in stays on the box too: it ends in a
                 clip-path that would cut the card off. */}
@@ -146,7 +146,7 @@ export default function ShareModal({ open, onClose, url, text, title, preview })
                     {preview && (
                         <div className="mt-[168px] md:mt-[192px] text-center">
                             <div className="font-heading font-bold text-xl text-textPrimary tracking-tight">{title}</div>
-                            <div className="mx-auto mt-1 max-w-md font-heading text-sm text-textSecondary">{text}</div>
+                            <div className="mx-auto mt-1 max-w-md whitespace-pre-line font-heading text-sm text-textSecondary">{text}</div>
                         </div>
                     )}
 
@@ -185,7 +185,7 @@ export default function ShareModal({ open, onClose, url, text, title, preview })
                             aria-label="Link"
                             className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-3 py-3 font-data text-[11px] tracking-[0.08em] text-textPrimary"
                         />
-                        <button type="button" onClick={doCopy} className="hover-target monolithic-btn is-primary px-5 font-data text-[12px] uppercase tracking-[0.1em] inline-flex items-center gap-2">
+                        <button type="button" onClick={doCopy} className="hover-target pixel-btn is-primary px-5 font-data text-[12px] uppercase tracking-[0.1em] inline-flex items-center gap-2">
                             <LinkIcon className="w-4 h-4" strokeWidth={1.5} />
                             {copied ? 'Copied' : 'Copy'}
                         </button>

@@ -1,32 +1,28 @@
-/* The share sheet and the cut-corner controls, as on slayer.studio */
+/* The share sheet and its square controls. The pixel corners all of these wear are cut in index.css. */
 .cut-btn {
-    --cut: 9px;
+    --px: 2px;
     position: relative;
     isolation: isolate;
     border: 0;
-    background: #2a2a2a;
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
-    transition: background 0.2s ease, color 0.2s ease;
+    background: #333333;
 }
 .cut-btn::before {
     content: '';
     position: absolute;
-    inset: 1px;
+    inset: var(--px);
     z-index: -1;
     background: #000000;
-    clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
 }
+.cut-btn:hover { background: #D43C1D; }
 .slot-note-box {
-    --cut: 11px;
-    padding: 1px;
+    --px: 2px;
+    padding: 2px;
     background: #D43C1D;
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
     animation: slot-note-in 0.18s ease-out both;
 }
 .slot-note-box-inner {
-    --cut: 10px;
+    --px: 2px;
     background: rgba(0, 0, 0, 0.94);
-    clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
 @keyframes slot-note-in {
     from { opacity: 0; transform: translateY(-6px); }

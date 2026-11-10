@@ -29,3 +29,5 @@ create policy "players update their own row" on public.scores for update using (
 ```
 
 The board is honest only as far as the client is: a score is whatever the app sends. Good enough for a free game; a server-side check of the run can come later with S.A.G.E.
+
+The Daily (one seeded run a day, the same cards for everyone) has a board of its own, one row a player a day: run `supabase/daily.sql` as well. Without it the Daily still plays and shares; only the day's board stays empty.

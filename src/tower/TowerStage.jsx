@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { createTowerScene, CELL, OMEN } from './towerScene';
+import { createTowerScene, OMEN } from './towerScene';
 import { towerSound, setStrain } from './towerSfx';
 import { play } from '../lib/sfx';
 
@@ -39,7 +39,7 @@ const TowerStage = forwardRef(function TowerStage({ look = 'mason', stageTop = 0
         ro.observe(box.current);
         return () => { ro.disconnect(); setStrain(0, { fast: true }); s.destroy(); scene.current = null; };
     }, []);
-    useEffect(() => { scene.current?.setStageTop(Math.round(stageTop / CELL)); }, [stageTop]);
+    useEffect(() => { scene.current?.setStageTop(stageTop); }, [stageTop]);
     useEffect(() => { scene.current?.setBuilder(look); }, [look]);
 
     useImperativeHandle(ref, () => ({

@@ -114,7 +114,7 @@ const FRONT = {
 // of the screen, which is the point of it.
 //
 // Cells: the same size as one of the ball's pixels (its canvas is W wide,
-// drawn at 330-390px, so ~1.7-2px), read from the ball's live rect. The two
+// drawn at 256-390px, so 1.33-2px), read from the ball's live rect. The two
 // used to differ - 5-8px cells behind a ~2px ball - and the mismatch showed.
 // The noise is sampled in units of 5 screen px regardless of the cell, so the
 // haze's grain is the same size on every screen; only the pixel changes.
@@ -815,7 +815,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
                 className="pointer-events-none fixed left-1/2 top-0 -z-10 -translate-x-1/2"
                 style={{ imageRendering: 'pixelated' }}
             />
-            <div className={`relative z-[1] mx-auto w-full max-w-[330px] sm:max-w-[390px] ${className}`} style={style || undefined}>
+            <div className={`relative z-[1] mx-auto w-full max-w-[256px] sm:max-w-[390px] ${className}`} style={style || undefined}>
                 <canvas
                     ref={ballRef}
                     width={W}

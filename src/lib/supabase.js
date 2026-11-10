@@ -33,7 +33,28 @@ export async function setHandle(handle) {
     if (!supabase) return;
     await supabase.auth.updateUser({ data: { handle } });
     const { data: { user } } = await supabase.auth.getUser();
-    if (user) await supabase.from('scores').upsert({ user_id: user.id, handle }, { onConflict: 'user_id' });
+    if (user) {
+        await supabase.from('scores').upsert({ user_id: user.id, handle }, { onConflict: 'user_id' });
+        await supabase.from('daily_scores').update({ handle }).eq('user_id', user.id);
+    }
+}
+
+/* The Daily's board (supabase/daily.sql): one row a player a day. A day is one attempt, so the row is simply written. */
+export async function submitDaily(user, { day, peak = 0, cleared = 0 }) {
+    if (!supabase || !user) return;
+    await supabase.from('daily_scores').upsert({ user_id: user.id, day, handle: nameOf(user), peak, cleared, played_at: new Date().toISOString() }, { onConflict: 'user_id,day' });
+}
+export async function dailyTop(day, limit = 10) {
+    if (!supabase) return [];
+    const { data } = await supabase.from('daily_scores').select('handle,peak,cleared').eq('day', day).order('peak', { ascending: false }).limit(limit);
+    return data || [];
+}
+export async function myDailyRank(user, day) {
+    if (!supabase || !user) return null;
+    const { data } = await supabase.from('daily_scores').select('peak').eq('user_id', user.id).eq('day', day).maybeSingle();
+    if (!data) return null;
+    const { count } = await supabase.from('daily_scores').select('*', { count: 'exact', head: true }).eq('day', day).gt('peak', data.peak);
+    return { rank: (count || 0) + 1, peak: data.peak };
 }
 
 /* Keep the all-time best; the table holds one row a player, highest peak wins. */
@@ -49,10 +70,14 @@ export async function topScores(limit = 50) {
     const { data } = await supabase.from('scores').select('handle,best,cleared,played_at').order('best', { ascending: false }).limit(limit);
     return data || [];
 }
+/* Where the player stands on the all-time board: { rank, best, of } - `of` is how many are on it. */
 export async function myRank(user) {
     if (!supabase || !user) return null;
     const { data } = await supabase.from('scores').select('best').eq('user_id', user.id).maybeSingle();
     if (!data) return null;
-    const { count } = await supabase.from('scores').select('*', { count: 'exact', head: true }).gt('best', data.best);
-    return { rank: (count || 0) + 1, best: data.best };
+    const [{ count: above }, { count: of }] = await Promise.all([
+        supabase.from('scores').select('*', { count: 'exact', head: true }).gt('best', data.best),
+        supabase.from('scores').select('*', { count: 'exact', head: true }),
+    ]);
+    return { rank: (above || 0) + 1, best: data.best, of: of || 0 };
 }

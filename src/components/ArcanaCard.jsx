@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ARCANA } from '../game/arcana';
 import { arcanaUrl, arcanaShareText } from '../game/arcanaShare';
 import ShareModal from './ShareModal';
+import GateEye from './GateEye';
+import { play } from '../lib/sfx';
 import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
 
 /*
@@ -60,19 +62,24 @@ export function ArcanaCard({ card, locked = false, className = '' }) {
         );
     }
     // No art yet: the placeholder frame. Locked, it keeps its shape but gives
-    // nothing away — numeral and name muted, the reading withheld.
+    // nothing away — numeral and name muted, the reading withheld. Its type is
+    // sized from the card's own width (cqw: the frame is a container, index.css),
+    // so it holds together wherever it is shown: 380px wide on a desk, 256px on
+    // a phone, 210px looking out of the share sheet. The sizes are the 380px ones,
+    // as shares of the frame's inner width (330px there), which is what a cqw measures.
+    // (The frame's own padding is a percentage: a container cannot measure itself.)
     return (
-        <div className={`arcana-frame aspect-[2/3] w-full flex flex-col items-center justify-between text-center px-6 py-8 ${locked ? 'opacity-60' : ''} ${className}`} role="img" aria-label={locked ? `${card.name}, not yet earned` : `${card.name}. ${card.reading}`}>
-            <div className={`font-heading text-3xl ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.numeral}</div>
+        <div className={`arcana-frame aspect-[2/3] w-full flex flex-col items-center justify-between text-center px-[6.3%] py-[8.4%] ${locked ? 'opacity-60' : ''} ${className}`} role="img" aria-label={locked ? `${card.name}, not yet earned` : `${card.name}. ${card.reading}`}>
+            <div className={`font-heading text-[length:11.36cqw] leading-none ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.numeral}</div>
             <div className="flex flex-col items-center">
-                <div className="font-heading font-bold text-[8rem] leading-none outline-text select-none" aria-hidden="true">{locked ? '?' : card.glyph}</div>
-                {!locked && <div className="mt-2 font-data text-[10px] tracking-[0.2em] uppercase text-textSecondary">Illustration to come</div>}
+                <div className="font-heading text-[length:45.4cqw] leading-none outline-text select-none" aria-hidden="true">{locked ? '?' : card.glyph}</div>
+                {!locked && <div className="mt-[2.4cqw] font-data text-[length:max(8px,3.03cqw)] leading-none tracking-[0.2em] uppercase text-textSecondary">Illustration to come</div>}
             </div>
             <div>
-                <div className={`font-heading font-bold text-2xl tracking-tight ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.name}</div>
-                <div className="mx-auto my-2 h-px w-10 bg-accent/70" />
-                {!locked && <div className="font-heading text-base text-textPrimary">{card.reading}</div>}
-                <div className="mt-3 font-data text-[11px] tracking-[0.2em] uppercase text-accent">{card.earn}</div>
+                <div className={`font-heading text-[length:9.47cqw] leading-tight ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.name}</div>
+                <div className="mx-auto my-[2.4cqw] h-px w-[12.1cqw] bg-accent/70" />
+                {!locked && <div className="font-heading text-[length:max(12.5px,5.68cqw)] leading-snug text-textPrimary">{card.reading}</div>}
+                <div className="mt-[3.6cqw] font-data text-[length:max(9px,3.33cqw)] leading-normal tracking-[0.2em] uppercase text-accent">{card.earn}</div>
             </div>
         </div>
     );
@@ -136,7 +143,7 @@ function Describe({ card, got, count }) {
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
                 aria-label={`About ${card.name}`}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight bg-background font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent"
+                className="pixel-ring [--ring-face:#000] inline-flex h-7 w-7 items-center justify-center font-data text-[12px] text-textSecondary hover:text-accent"
             >?</button>
             {hover ? (
                 <div className={`absolute right-0 top-9 w-[260px] border border-surfaceLight bg-background p-4 text-left shadow-[0_12px_30px_rgba(0,0,0,0.6)] ${open ? 'block' : 'hidden group-hover:block'}`} role="note">
@@ -175,27 +182,53 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = fal
     const got = !!owned[shown.id];
     const isUnlocked = unlocked.some((a) => a.id === shown.id);
     const step = (d) => setStage((i) => (i + d + ARCANA.length) % ARCANA.length);
-    const label = isUnlocked ? (unlocked.length > 1 ? `You unlocked ${unlocked.length} cards` : 'You unlocked') : got ? '' : 'Not yet';
-    // The card owns its width; the triangles don't take any. On a phone they
-    // float over the card's edges (a 335px body can't fit a card and two
-    // buttons side by side without shrinking the card), and from sm: they
-    // sit just outside it, where the 480px body has the room.
-    const tri = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center justify-center bg-background/70 text-textSecondary transition-colors hover:text-accent sm:w-11 sm:bg-transparent';
+    // The cards a run unlocked come face down and are turned over by hand, one
+    // at a time: the reveal is the player's. `turned` is the ones that have been.
+    const [turned, setTurned] = useState(() => new Set());
+    const faceDown = isUnlocked && !turned.has(shown.id);
+    const turn = () => { if (!faceDown) return; play('woosh'); setTurned((s) => new Set(s).add(shown.id)); };
+    const label = isUnlocked
+        ? (unlocked.length > 1 ? `You unlocked ${unlocked.length} cards` : 'You unlocked') + (faceDown ? (unlocked.length > 1 ? ' · turn them over' : ' · turn it over') : '')
+        : got ? '' : 'Not yet';
+    // The card owns its width; the triangles don't take any: they sit just
+    // outside it. On a phone the card is drawn a size down (256px of a 335px
+    // body), which leaves each of them a 36px margin; from sm: there is more.
+    const tri = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center justify-center text-textSecondary transition-colors hover:text-accent sm:w-11';
     return (
         <div className={`text-center ${className}`}>
             <p className={`min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] ${isUnlocked ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
-            <div className="relative mx-auto mt-4 w-[min(300px,80vw)] sm:w-[380px]">
+            <div className="relative mx-auto mt-4 w-[min(256px,70vw)] sm:w-[380px]">
                 <div key={shown.id} className="glitch-in relative">
-                    <ArcanaCard card={shown} locked={!got} />
-                    <Describe card={shown} got={got} count={owned[shown.id] || 0} />
+                    {isUnlocked ? (
+                        // a card this run earned: its back until it is turned, the two sides of one turn (index.css, .arcana-flip)
+                        <div className={`arcana-flip ${faceDown ? '' : 'is-up'}`}>
+                            <div className="arcana-flip-inner">
+                                <div className="arcana-face arcana-face--back" aria-hidden={!faceDown}><CardBack onTurn={turn} /></div>
+                                <div className="arcana-face arcana-face--front" aria-hidden={faceDown}><ArcanaCard card={shown} locked={!got} /></div>
+                            </div>
+                        </div>
+                    ) : <ArcanaCard card={shown} locked={!got} />}
+                    {!faceDown && <Describe card={shown} got={got} count={owned[shown.id] || 0} />}
                 </div>
-                <button type="button" onClick={() => step(-1)} aria-label="Previous card" className={`${tri} left-0 sm:-left-12`}><PixelTri dir="left" /></button>
-                <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} right-0 sm:-right-12`}><PixelTri dir="right" /></button>
+                <button type="button" onClick={() => step(-1)} aria-label="Previous card" className={`${tri} -left-9 sm:-left-12`}><PixelTri dir="left" /></button>
+                <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} -right-9 sm:-right-12`}><PixelTri dir="right" /></button>
             </div>
-            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shown.numeral} · {stage + 1} / {ARCANA.length}</p>
-            {onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-5" />}
-            {share && got && <div className="mt-6 flex justify-center"><ShareArcana card={shown} /></div>}
+            {/* face down, the card keeps its numeral to itself */}
+            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{faceDown ? '?' : shown.numeral} · {stage + 1} / {ARCANA.length}</p>
+            {!faceDown && onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-5" />}
+            {!faceDown && share && got && <div className="mt-6 flex justify-center"><ShareArcana card={shown} /></div>}
         </div>
+    );
+}
+
+/* The back of a card: the frame, a lattice, and the eye from the gate, open and looking. A tap turns it over. */
+function CardBack({ onTurn }) {
+    return (
+        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-frame arcana-back flex aspect-[2/3] w-full flex-col items-center justify-between px-4 py-6 text-center sm:px-6 sm:py-8">
+            <div className="font-data text-[10px] uppercase tracking-[0.3em] text-accent/70">Words Edge</div>
+            <GateEye />
+            <div className="font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Tap to turn it over</div>
+        </button>
     );
 }
 
@@ -226,7 +259,7 @@ export function WearLook({ card, got, worn, onWear, className = '' }) {
                         type="button"
                         onClick={() => onWear(on ? null : card.id)}
                         aria-pressed={on}
-                        className={`border px-5 py-3 font-data text-[12px] uppercase tracking-[0.12em] transition-colors ${on ? 'border-accent text-textPrimary' : 'border-surfaceLight text-textSecondary hover:border-accent/50 hover:text-textPrimary'}`}
+                        className={`pixel-btn px-5 py-3 font-data text-[12px] uppercase tracking-[0.12em] ${on ? 'is-primary text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
                     >
                         {on ? 'Wearing · take it off' : 'Wear it'}
                     </button>
@@ -247,7 +280,7 @@ export function ShareArcana({ card, className = '' }) {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] ${className}`}
+                className={`pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] ${className}`}
             >
                 Share the card
             </button>
@@ -275,12 +308,12 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
                 <span>Your arcana</span>
                 <span>{have} / {ARCANA.length}</span>
             </div>
-            <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-[repeat(15,minmax(0,1fr))]">
+            <div className="grid grid-cols-9 gap-1.5 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))]" style={{ '--n': ARCANA.length }}>
                 {ARCANA.map((c) => {
                     const got = owned && owned[c.id];
                     const now = current && current.id === c.id;
                     const isNew = got && fresh.includes(c.id);
-                    const cls = `aspect-[2/3] flex items-center justify-center border font-heading text-[11px] ${
+                    const cls = `aspect-[2/3] flex items-center justify-center border font-heading text-[12.5px] leading-none ${
                         now ? 'border-accent text-accent' : isNew ? 'border-accent/80 text-textPrimary' : got ? 'border-surfaceLight text-textPrimary' : 'border-surfaceLight/60 text-textSecondary/40'
                     } ${isNew ? 'arcana-new' : ''}`;
                     // new cards sweep one after another, not in unison

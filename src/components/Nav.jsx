@@ -44,7 +44,7 @@ export function Hint({ label, children, className = '' }) {
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
                 aria-label={label}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-surfaceLight bg-background font-data text-[12px] text-textSecondary hover:border-accent hover:text-accent"
+                className="pixel-ring [--ring-face:#000] inline-flex h-7 w-7 items-center justify-center font-data text-[12px] text-textSecondary hover:text-accent"
             >?</button>
             {hover ? (
                 <div className={`absolute left-0 top-9 z-10 w-[260px] border border-surfaceLight bg-background p-4 text-left shadow-[0_12px_30px_rgba(0,0,0,0.6)] ${open ? 'block' : 'hidden group-hover:block'}`} role="note">

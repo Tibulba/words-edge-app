@@ -9,27 +9,75 @@
        of the screen through different colour paths. Black is the one colour
        every path leaves alone. */
     html { background: #000000; color-scheme: dark; color: #EAEAEA; -webkit-text-size-adjust: 100%; }
-    body { margin: 0; min-height: 100dvh; background: #000000; font-family: "Space Grotesk", sans-serif; overscroll-behavior-y: none; }
+    /* The type is drawn in pixels (tailwind.config.js, fontFamily). Neither face has an italic, and VT323
+       has one weight: a browser's made-up bold or slant smears a pixel letter, so nothing is synthesised. */
+    body { margin: 0; min-height: 100dvh; background: #000000; font-family: "VT323", "Courier New", monospace; font-size: 18.75px; line-height: 25px; font-synthesis: none; overscroll-behavior-y: none; }
+    em, i { font-style: normal; color: #D43C1D; }
     button { -webkit-tap-highlight-color: transparent; }
 }
 
 /* Outlined headline word: solid fill elsewhere, hollow stroke here */
 .outline-text { color: transparent; -webkit-text-stroke: 1.5px #6f6f6f; }
 
-/* A placeholder arcana card, in the frame the illustrated ones use */
-.arcana-frame { position: relative; background: #000000; border: 1px solid #D43C1D; box-shadow: inset 0 0 0 6px #000000, inset 0 0 0 7px rgba(212, 60, 29, 0.35); }
+/* A placeholder arcana card, in the frame the illustrated ones use. The frame is a container: what is
+   set inside it is sized from the card's own width (ArcanaCard.jsx), so the card scales as one piece. */
+.arcana-frame { container-type: inline-size; position: relative; background: #000000; border: 1px solid #D43C1D; box-shadow: inset 0 0 0 6px #000000, inset 0 0 0 7px rgba(212, 60, 29, 0.35); }
 .arcana-frame::before, .arcana-frame::after { content: '✦'; position: absolute; color: #D43C1D; font-size: 12px; line-height: 1; }
 .arcana-frame::before { top: 6px; left: 8px; }
 .arcana-frame::after { bottom: 6px; right: 8px; }
+/* The back of a card: the frame with a lattice over it (ArcanaCard.jsx, CardBack) */
+.arcana-back { background-image: repeating-linear-gradient(45deg, rgba(212, 60, 29, 0.14) 0 1px, transparent 1px 11px), repeating-linear-gradient(-45deg, rgba(212, 60, 29, 0.14) 0 1px, transparent 1px 11px); }
+/* A card turned over by hand: back and face on the two sides of one turn. The face sits in the flow and gives the
+   height; the back lies over it. `is-up` turns the whole thing half round, so the face comes to the front. */
+.arcana-flip { perspective: 1400px; }
+.arcana-flip-inner { position: relative; transform-style: preserve-3d; transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.arcana-flip.is-up .arcana-flip-inner { transform: rotateY(180deg); }
+.arcana-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.arcana-face--back { position: absolute; inset: 0; }
+.arcana-face--front { position: relative; transform: rotateY(180deg); }
 
-/* The Slayer button: a monolith with two cut corners. The frame is the button's own
-   background showing round an inset face, so the line follows the cut corners too (a CSS
-   border stops dead where the clip-path cuts). */
-.monolithic-btn { --cut: 10px; position: relative; isolation: isolate; border: 0; color: #EAEAEA; background: #1A1A1A; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); transition: color 0.2s, background 0.2s; }
-.monolithic-btn::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: #000000; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px)); transition: background 0.2s; }
-.monolithic-btn:hover::before, .monolithic-btn:active::before { background: #111111; }
-.monolithic-btn.is-primary { background: #D43C1D; }
-.monolithic-btn:disabled { opacity: 0.4; }
+/* A box drawn in pixels: each corner is missing its one pixel (--px), the way a rounded box is drawn at
+   this size. The share sheet's boxes (share.css) take the same shape. */
+.pixel-btn, .pixel-btn::before, .cut-btn, .cut-btn::before, .slot-note-box, .slot-note-box-inner {
+    clip-path: polygon(
+        var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px),
+        100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%,
+        var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px)), 0 var(--px), var(--px) var(--px));
+}
+/* The button: a key in pixels, lightly drawn. The frame is the button's own background showing round an
+   inset face, a pixel thick all the way round the stepped corners (a CSS border would stop dead at the
+   clip-path). The face carries a darker bottom row, the lip of the key; pressed, the key drops a pixel and
+   the lip is gone. Nothing eases: a pixel is on or off. The home screen does without keys (App.jsx, Menu). */
+.pixel-btn { --px: 2px; --frame: #333333; --face: #000000; --lip: #1A1A1A; position: relative; isolation: isolate; border: 0; background: var(--frame); }
+/* the label is light unless the button says otherwise (:where, so any text colour class wins) */
+:where(.pixel-btn) { color: #EAEAEA; }
+.pixel-btn::before { content: ''; position: absolute; inset: var(--px); z-index: -1; background: var(--face); box-shadow: inset 0 calc(-1 * var(--px)) 0 var(--lip); }
+.pixel-btn:hover { --face: #141414; --lip: #262626; }
+.pixel-btn:active { --lip: var(--face); transform: translateY(var(--px)); }
+.pixel-btn.is-primary { --frame: #D43C1D; --lip: #5C190B; }
+.pixel-btn.is-primary:hover { --face: #1C0805; --lip: #8A1F0D; }
+.pixel-btn:focus-visible { outline: none; --frame: #EAEAEA; }
+.pixel-btn:disabled { opacity: 0.4; --face: #000000; --lip: #1A1A1A; transform: none; }
+
+/* The ? that holds a note sits in a ring drawn in pixels: a circle on a 14 x 14 grid, two screen pixels to
+   each of its own at the chip's 28px. The ring and the disc inside it are two masks over plain colour, so
+   the ring changes colour on its own (hover) and the disc is only filled where the chip lies over a card
+   (--ring-face). :where keeps the positioning weightless, so a chip placed with `absolute` stays put. */
+:where(.pixel-ring) { position: relative; }
+.pixel-ring { --ring: #3d3d3d; isolation: isolate; }
+.pixel-ring:hover { --ring: #D43C1D; }
+.pixel-ring::before, .pixel-ring::after { content: ''; position: absolute; inset: 0; z-index: -1; }
+.pixel-ring::before { background: var(--ring-face, transparent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h4v1h-4zM3 1h8v1h-8zM2 2h10v1h-10zM1 3h12v1h-12zM1 4h12v1h-12zM0 5h14v1h-14zM0 6h14v1h-14zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h12v1h-12zM2 11h10v1h-10zM3 12h8v1h-8zM5 13h4v1h-4z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h4v1h-4zM3 1h8v1h-8zM2 2h10v1h-10zM1 3h12v1h-12zM1 4h12v1h-12zM0 5h14v1h-14zM0 6h14v1h-14zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h12v1h-12zM2 11h10v1h-10zM3 12h8v1h-8zM5 13h4v1h-4z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.pixel-ring::after { background: var(--ring); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h4v1h-4zM3 1h2v1h-2zM9 1h2v1h-2zM2 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM12 3h1v1h-1zM1 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM13 5h1v1h-1zM0 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM13 7h1v1h-1zM0 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM12 9h1v1h-1zM1 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM11 11h1v1h-1zM3 12h2v1h-2zM9 12h2v1h-2zM5 13h4v1h-4z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h4v1h-4zM3 1h2v1h-2zM9 1h2v1h-2zM2 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM12 3h1v1h-1zM1 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM13 5h1v1h-1zM0 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM13 7h1v1h-1zM0 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM12 9h1v1h-1zM1 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM11 11h1v1h-1zM3 12h2v1h-2zM9 12h2v1h-2zM5 13h4v1h-4z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+
+/* The home menu's mark - the lit row's own icon, in the margin - breathes, so the eye finds the row. */
+.we-menu-mark { animation: we-menu-mark 1.1s steps(1, end) infinite; }
+@keyframes we-menu-mark { 0%, 62% { opacity: 1; } 63%, 100% { opacity: 0.35; } }
+/* A row with something new behind it - Your arcana, with cards not yet looked at - is lettered in red, and a
+   light crosses the letters every few seconds: the sweep the collection's new slots have (.arcana-new). The
+   letters are a window on a gradient three times their width, red with one pale band, which slides across. */
+.we-menu-shine { color: transparent; background: linear-gradient(110deg, #D43C1D 44%, #FFF1EC 50%, #D43C1D 56%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; animation: we-menu-shine 3s ease-in-out infinite; }
+@keyframes we-menu-shine { 0%, 50% { background-position: 100% 0; } 85%, 100% { background-position: 0% 0; } }
 
 /* Glitch entrance: hard frames, clip jitter, a red/grey split */
 @keyframes glitch-in {
@@ -48,7 +96,7 @@
 @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
 @media (prefers-reduced-motion: reduce) {
-    .glitch-in { animation: none; }
+    .glitch-in, .we-menu-mark, .we-menu-shine { animation: none; }
     * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
 
@@ -105,14 +153,12 @@
 
 /* Arcana new to the collection: a red glow and a light that sweeps across the
    slot every few seconds (staggered by --shine-delay), until Your Arcana has
-   been looked at. The home button gets the same sweep and a red frame. */
+   been looked at. (The home menu's row carries the same light: .we-menu-shine.) */
 .arcana-new { position: relative; overflow: hidden; box-shadow: 0 0 0 1px rgba(212, 60, 29, 0.45), 0 0 12px rgba(212, 60, 29, 0.45); }
-.arcana-new::after, .arcana-new-btn::after {
+.arcana-new::after {
     content: ''; position: absolute; inset: -30% -60%; pointer-events: none;
     background: linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.6) 50%, transparent 60%);
     transform: translateX(-70%); animation: arcana-shine 3s ease-in-out infinite; animation-delay: var(--shine-delay, 0s);
 }
-.arcana-new-btn::after { background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, 0.22) 50%, transparent 58%); }
-.monolithic-btn.arcana-new-btn { background: #D43C1D; }
 @keyframes arcana-shine { 0%, 50% { transform: translateX(-70%); } 85%, 100% { transform: translateX(70%); } }
-@media (prefers-reduced-motion: reduce) { .arcana-new::after, .arcana-new-btn::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .arcana-new::after { display: none; } }

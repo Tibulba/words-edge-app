@@ -55,8 +55,8 @@ function RoomCode({ code }) {
                 ))}
             </p>
             <div className="mt-5 flex gap-2">
-                <button type="button" onClick={copy} className="monolithic-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">{copied ? 'Copied ✓' : 'Copy code'}</button>
-                {canShare && <button type="button" onClick={share} className="monolithic-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">Share</button>}
+                <button type="button" onClick={copy} className="pixel-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">{copied ? 'Copied ✓' : 'Copy code'}</button>
+                {canShare && <button type="button" onClick={share} className="pixel-btn flex-1 px-4 py-3 font-data text-[12px] uppercase tracking-[0.12em]">Share</button>}
             </div>
             <p aria-live="polite" className="sr-only">{copied ? `Room code ${spelled} copied` : ''}</p>
         </section>
@@ -369,11 +369,11 @@ export default function Duel({ onExit }) {
                     Same card, both of you. The first right word takes a shot at the other grid. Find their three shields, and the next shot ends it.
                 </p>
                 <div className="mt-8 flex flex-col gap-3">
-                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="monolithic-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
-                    <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="monolithic-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
+                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="pixel-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
+                    <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="pixel-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
                     <div className="flex gap-2">
                         <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={5} disabled={!hasCloud} aria-label="Room code" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-4 font-data text-[14px] uppercase tracking-[0.3em] outline-none focus:border-accent/60 placeholder:text-textSecondary/40 disabled:opacity-40" />
-                        <button type="button" onClick={() => openAs('join')} disabled={!hasCloud} className="monolithic-btn px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Join</button>
+                        <button type="button" onClick={() => openAs('join')} disabled={!hasCloud} className="pixel-btn px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Join</button>
                     </div>
                     {!hasCloud && <p className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Online play needs the cloud switched on in this build</p>}
                     {note && <p className="font-data text-[11px] uppercase tracking-[0.15em] text-accent">{note}</p>}
@@ -410,12 +410,12 @@ export default function Duel({ onExit }) {
                             type="button"
                             onClick={() => { const on = !marks; setMarks(on); writeMarks(on); }}
                             aria-pressed={marks}
-                            className="mt-6 flex w-full items-center justify-between border border-surfaceLight px-4 py-3 text-left font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50"
+                            className="mt-6 flex w-full items-center justify-between pixel-btn px-4 py-3 text-left font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"
                         >
                             <span>Mark my shots on their grid</span>
                             <span className={marks ? 'text-accent' : ''}>{marks ? 'On' : 'Off · you remember'}</span>
                         </button>
-                        <button type="button" onClick={ready} disabled={shields.length !== SHIELDS} className="monolithic-btn is-primary mt-4 w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] disabled:opacity-40">Ready</button>
+                        <button type="button" onClick={ready} disabled={shields.length !== SHIELDS} className="pixel-btn is-primary mt-4 w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] disabled:opacity-40">Ready</button>
                     </>
                 )}
                 {note && <p className="mt-4 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{note}</p>}
@@ -442,8 +442,8 @@ export default function Duel({ onExit }) {
                     <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} left</div><Grid marks={marksFor(foe, { showShields: true, showMisses: true })} size="max-w-[140px] sm:max-w-[204px]" /></div>
                 </div>
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {kind === 'bot' && <button type="button" onClick={() => { setShields([]); setView(null); setStage('place'); }} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Again</button>}
-                    <button type="button" onClick={onExit} className="border border-surfaceLight px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:border-accent/50 hover:text-textPrimary">Home</button>
+                    {kind === 'bot' && <button type="button" onClick={() => { setShields([]); setView(null); setStage('place'); }} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Again</button>}
+                    <button type="button" onClick={onExit} className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary">Home</button>
                 </div>
             </div>
         );

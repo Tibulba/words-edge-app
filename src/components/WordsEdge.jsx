@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, drainFor, optionsFor, knownAnswers } from '../game/engine';
 import { Rules } from './Rules';
 import WordsEdgeLogo from './WordsEdgeLogo';
-import { ARCANA, dealArcana, history, recordRun, collection, newArcana } from '../game/arcana';
+import { ARCANA, byId, dealArcana, history, recordRun, awardCard, collection, newArcana } from '../game/arcana';
 import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
@@ -13,6 +13,8 @@ import { play } from '../lib/sfx';
 import { towerOn, builderLook, setBuilderLook } from '../lib/flags';
 import TowerStage from '../tower/TowerStage';
 import { useCountUp, Tally, calm } from '../tower/countUp';
+import { seedFor, startDaily, finishDaily, TRAIL_CLEARED, TRAIL_SKIPPED } from '../game/daily';
+import { DailyShare } from './DailyShare';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -34,6 +36,11 @@ const SKIP_PENALTY = 20;
 // stays, still bleeding. Hint strikes two wrong options for half the value.
 // Fool's runs keep no score (no best, nothing to the board) and their only card
 // reward is The Fool's Cap itself, earned again.
+// `daily`: the day number of the Daily (game/daily.js) - the typing game, seeded
+// from the day and dealt by deal rather than by cards cleared, so everyone gets
+// the same cards in the same order whatever they skip. One attempt: the day is
+// spent when the run ends, by zero, by Quit, by the way home or by closing the
+// page. `onDaily(result)` hears what it came to.
 const OPENERS_KEY = 'we:openers';
 const OPENERS_KEPT = 60; // the early cards of the last five runs
 function readOpeners() {
@@ -43,9 +50,11 @@ function readOpeners() {
     } catch { return []; }
 }
 
-export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type' }) {
+export default function WordsEdge({ onExit = null, autoFocus = true, seed = null, onRun = null, mode = 'type', daily = null, onDaily = null }) {
     const compact = false; const notice = null;
     const fools = mode === 'fools';
+    const isDaily = daily != null;
+    const runSeed = isDaily ? seedFor(daily) : seed; // a seeded run: the Daily's, or one asked for
     // The tower (lib/flags.js): the Tower of Babel behind the run (src/tower). With it on, a run opens on a
     // countdown, plays in its own layout (the tower branch of the render) and ends on the scene, not on a cut.
     // With it off, nothing below changes: every call into `T` is a call on a ref that is never set.
@@ -97,7 +106,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const run = useRef(null);
     const dealtAt = useRef(0);
 
-    const rng = useRef(makeRng(seed ?? undefined));
+    const rng = useRef(makeRng(runSeed ?? undefined));
     const inputRef = useRef(null);
     const scoreRef = useRef(score);
     scoreRef.current = score;
@@ -105,11 +114,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const recent = useRef([]);
     // the early prompt + letter pairs ("val|L") of the last few runs, so each run opens differently
     // (a seeded run is the same for everyone, so it neither reads nor writes them)
-    const openers = useRef(seed == null ? readOpeners() : []);
+    const openers = useRef(runSeed == null ? readOpeners() : []);
     const used = useRef(new Set()); // every category dealt this run, so none repeats while fresh ones remain
     const deal = useCallback((clearedCount) => {
-        const next = drawCard(rng.current, clearedCount, recent.current, { score: scoreRef.current, used: used.current, openers: openers.current });
-        if (seed == null && clearedCount < EARLY_CARDS) {
+        // The Daily deals by deal, not by cards cleared, and takes nothing from the
+        // score: the ninth card is everyone's ninth card, skips or no skips.
+        const stage = isDaily ? run.current?.dealt ?? 0 : clearedCount;
+        const next = drawCard(rng.current, stage, recent.current, { score: isDaily ? Infinity : scoreRef.current, used: used.current, openers: openers.current });
+        if (run.current) run.current.dealt = (run.current.dealt ?? 0) + 1;
+        if (runSeed == null && clearedCount < EARLY_CARDS) {
             openers.current = [...openers.current, `${next.prompt.val}|${next.letter}`].slice(-OPENERS_KEPT);
             try { localStorage.setItem(OPENERS_KEY, JSON.stringify(openers.current)); } catch { /* private mode: this run only */ }
         }
@@ -136,10 +149,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setHint(null);
         setHintUsed(false);
         dealtAt.current = performance.now();
-    }, [fools, seed]);
+    }, [fools, runSeed, isDaily]);
 
     const start = useCallback(() => {
-        rng.current = makeRng(seed ?? undefined); recent.current = []; used.current = new Set();
+        rng.current = makeRng(runSeed ?? undefined); recent.current = []; used.current = new Set();
         setScore(START_SCORE);
         setStands(0);
         setCleared(0);
@@ -148,8 +161,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         run.current = {
             peak: START_SCORE, cleared: 0, hints: 0, skips: 0, overrides: 0, maxMultiplier: 1,
             fastestClear: null, solvedAtFloor: false, threeRuleClears: 0, outOnMultiplier: 0,
+            dealt: 0, trail: '', // cards dealt, and the run as a line of glyphs (the Daily's share)
             before: history(),
         };
+        if (isDaily) startDaily(daily); // the day is spent from here
         setPaused(false); holdScore(false);
         setPhase('playing');
         setEnding(null); setWalked(false);
@@ -157,12 +172,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             setCard(null); setCount(3);
             T.current.begin({ fool: fools, onCount: setCount, onGo: () => { setCount(0); play('toll'); deal(0); } });
         } else deal(0);
-    }, [deal, tower, fools]);
+    }, [deal, tower, fools, runSeed, isDaily, daily]);
 
+    // The Daily's result, as the run stands: what is kept when the day ends.
+    const dailyNow = useCallback((walked) => ({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0, trail: run.current?.trail ?? '', walked }), []);
     const finish = useCallback((walkedAway) => {
         const quitting = walkedAway === true;
         setPhase('over');
         setPaused(false); holdScore(false);
+        if (isDaily) onDaily?.(finishDaily(daily, dailyNow(quitting)));
         if (tower && T.current) {
             // The tower: the over screen waits for the scene. A lost run ends on the tower - the omen and the
             // bolt, or the Fool's slip - then the score in the middle of the screen, then the cards. A run
@@ -175,7 +193,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 T.current.lose({ fool: fools, onLanded: () => setEnding((e) => (e === 'falling' ? 'score' : e)) });
             }
         } else if (fools) { dipScore(1.4); play('laugh'); } // the fool has the last laugh
-        onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 });
+        // The board hears the run and says where the player now stands. The top of it, among others, is One
+        // Above All: dealt late, once the answer is back, and only the first time.
+        Promise.resolve(onRun?.({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0 })).then((board) => {
+            if (fools || !board || board.rank !== 1 || board.of < 2 || collection()['one-above-all']) return;
+            const card = byId('one-above-all');
+            setOwned(awardCard(card)); setFresh(newArcana());
+            setArcana((a) => (a ? [...a, card] : [card]));
+        }).catch(() => { /* the board is out of reach: no card from it this time */ });
         setCard(null);
         const stats = run.current;
         if (stats) {
@@ -190,7 +215,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             // open the stage on the first card this run unlocked
             setStage(Math.max(0, ARCANA.findIndex((c) => c.id === dealt[0].id)));
         }
-    }, [fools, tower]);
+    }, [fools, tower, isDaily, daily, onDaily, dailyNow]);
+
+    // Leaving the page mid-Daily (closing it, a reload) ends the day with the peak so far: one attempt is one attempt.
+    useEffect(() => {
+        if (!isDaily || phase !== 'playing') return undefined;
+        const onHide = () => { finishDaily(daily, dailyNow(true)); };
+        window.addEventListener('pagehide', onHide);
+        return () => window.removeEventListener('pagehide', onHide);
+    }, [isDaily, daily, phase, dailyNow]);
 
     // Value drain. Restarts whenever the card changes; floors at one base tick's
     // worth so a card is never literally worthless. Once it is on the floor
@@ -338,6 +371,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (r) {
             r.cleared = count;
             r.peak = Math.max(r.peak, next);
+            r.trail += TRAIL_CLEARED;
             if (solved) {
                 if (card.constraints.length >= 2) r.threeRuleClears += 1;
                 if (value <= card.multiplier) r.solvedAtFloor = true;
@@ -390,7 +424,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const penalty = skipCost();
         T.current?.skip();
         const next = score - penalty;
-        if (run.current) run.current.skips += 1;
+        if (run.current) { run.current.skips += 1; run.current.trail += TRAIL_SKIPPED; }
         if (next <= 0) {
             if (run.current) run.current.outOnMultiplier = card.multiplier;
             setScore(0);
@@ -409,6 +443,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         if (run.current && card) run.current.outOnMultiplier = card.multiplier;
         finish(true);
     };
+    // The way home in a Daily run is a way out of it: the run ends first, and the day is spent.
+    const leave = isDaily && phase === 'playing' ? quit : onExit;
 
     const takeHint = () => {
         if (hintUsed || !card) return;
@@ -479,11 +515,11 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 )}
                 {/* Only in the modal. /play already carries the wordmark as its
                     page title, and twice on one screen reads as a mistake. */}
-                {compact && <WordsEdgeLogo className="mx-auto h-auto w-[200px] max-w-full text-accent" />}
+                {compact && <WordsEdgeLogo className="mx-auto block" width={200} />}
                 <h2 className={`font-heading font-bold tracking-tight ${compact ? 'mt-6 text-3xl' : 'text-5xl'}`}>
                     <span className="outline-text">Type fast.</span> Think faster.
                 </h2>
-                <button onClick={start} className="monolithic-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+                <button onClick={start} className="pixel-btn is-primary mt-8 px-10 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
                     Start
                 </button>
             </div>
@@ -496,15 +532,17 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         // behind the words, so the tower and the stars still show round it. One line and the number; the cards
         // are a step further on. (In Fool's mode the number is the storeys: the score isn't kept.)
         const peak = run.current?.peak ?? score;
-        const says = fools ? (walked ? 'The folly stands at' : 'The folly stood at') : walked ? 'The tower stands at' : 'The tower stood at';
+        const says = (isDaily ? `Daily #${daily} · ` : '') + (fools ? (walked ? 'The folly stands at' : 'The folly stood at') : walked ? 'The tower stands at' : 'The tower stood at');
         screen = (
             <div className="pointer-events-none fixed inset-0 z-[4] flex items-center justify-center">
                 <div className="glitch-in pointer-events-auto w-full max-w-[520px] px-8 py-16 text-center" style={{ background: 'radial-gradient(closest-side, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.86) 50%, rgba(0,0,0,0) 100%)' }}>
                     <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{says}</p>
                     <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={fools ? cleared : peak} /></div>
                     <div className="mt-8 flex flex-wrap justify-center gap-3">
-                        <button onClick={() => setEnding('full')} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Your card</button>
-                        <button onClick={start} className="border border-surfaceLight bg-background px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary">Again</button>
+                        <button onClick={() => setEnding('full')} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Your card</button>
+                        {/* the Daily is one attempt: in place of Again, the result to share */}
+                        {isDaily ? <DailyShare result={{ day: daily, ...dailyNow(walked) }} primary={false} label="Share" />
+                            : <button onClick={start} className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary">Again</button>}
                     </div>
                 </div>
             </div>
@@ -513,7 +551,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const peak = run.current?.peak ?? score;
         screen = (
             <div className="text-center">
-                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">Game over</p>
+                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{isDaily ? `Daily #${daily}${walked ? ' · walked away' : ''}` : 'Game over'}</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
                 <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
                     Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
@@ -525,13 +563,16 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} share worn={look} onWear={tower ? wear : null} className="mt-8" />}
 
                 <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    <button onClick={start} className="monolithic-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
-                        Again
-                    </button>
+                    {/* a Daily is one attempt a day: the result goes out instead of a run going again */}
+                    {isDaily ? <DailyShare result={{ day: daily, ...dailyNow(walked) }} /> : (
+                        <button onClick={start} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
+                            Again
+                        </button>
+                    )}
                     {onExit && (
                         <button
                             onClick={onExit}
-                            className="border border-surfaceLight px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
+                            className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary"
                         >
                             Home
                         </button>
@@ -554,14 +595,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         // with the flag off is untouched. What differs: the band is pause, score, value and no words; the card
         // starts under the band at a fixed minimum height, so the stage below it holds still; the line under
         // the word is plain (the hoisted block is the clock); and a run opens on the countdown.
-        const btn = `flex-1 whitespace-nowrap border border-surfaceLight px-1 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] transition-colors hover:border-accent/50 ${tight ? 'py-2' : 'py-3'}`;
+        const btn = `flex-1 whitespace-nowrap pixel-btn px-1 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] ${tight ? 'py-2' : 'py-3'}`;
         const line = <div aria-hidden="true" className={`h-[2px] w-full transition-colors duration-300 ${message && !overridable ? 'bg-accent/40' : 'bg-surfaceLight'}`} />;
         screen = (
         <div ref={blockRef} className={tight ? 'min-h-[13.5rem] pt-1' : fools ? 'min-h-[25rem] pt-3' : 'min-h-[22rem] pt-6'}>
             <TopBand>
                 <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
                     <div className="flex items-center">
-                        {onExit && <Back onClick={onExit} className="-ml-[21px]" />}
+                        {leave && <Back onClick={leave} className="-ml-[21px]" />}
                         <button
                             type="button"
                             onClick={paused ? resume : pause}
@@ -589,13 +630,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[13rem]' : 'min-h-[20rem]'}`} role="dialog" aria-labelledby="paused-title">
                     <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
                     <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
-                    <button type="button" onClick={resume} autoFocus className={`monolithic-btn is-primary w-full max-w-[18rem] px-6 font-data text-[14px] uppercase tracking-[0.12em] ${tight ? 'mt-4 py-3' : 'mt-8 py-5'}`}>Resume</button>
-                    <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] border border-surfaceLight px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit the run</button>
+                    <button type="button" onClick={resume} autoFocus className={`pixel-btn is-primary w-full max-w-[18rem] px-6 font-data text-[14px] uppercase tracking-[0.12em] ${tight ? 'mt-4 py-3' : 'mt-8 py-5'}`}>Resume</button>
+                    <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] pixel-btn px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit the run</button>
                 </div>
             ) : !card ? (
                 /* the countdown: three stones of footing, in step with the scene. Just the number */
                 <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[12rem]' : 'min-h-[18rem]'}`} role="status" aria-live="polite">
                     <div key={count} className={`glitch-in font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{count || ''}</div>
+                    {isDaily && <p className="mt-5 font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">Daily #{daily} · the same cards for everyone</p>}
                 </div>
             ) : (<>
             <div className="text-center">
@@ -612,7 +654,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                         {options.map((o) => {
                             const out = struck.includes(o.word);
                             return (
-                                <button key={o.word} type="button" onClick={() => pickOption(o)} disabled={out} className={`monolithic-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>
+                                <button key={o.word} type="button" onClick={() => pickOption(o)} disabled={out} className={`pixel-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>
                                     {o.word}
                                 </button>
                             );
@@ -686,10 +728,10 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         <div>
             {/* The top band: the way home and the points, in the same spot every run */}
             <TopBand>
-                {onExit && <Back onClick={onExit} className="-ml-[21px]" />}
+                {leave && <Back onClick={leave} className="-ml-[21px]" />}
                 <div className="text-left">
                     <div className={`font-data text-[11px] uppercase tracking-[0.1em] ${bleeding ? 'text-accent' : 'text-textSecondary'}`}>
-                        {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}
+                        {bleeding ? 'Bleeding' : 'Points'}{fools && <span className="text-textSecondary/60"> · Fool's mode</span>}{isDaily && <span className="text-textSecondary/60"> · Daily #{daily}</span>}
                     </div>
                     <div className={`font-heading text-2xl font-bold leading-tight ${bleeding ? 'text-accent' : ''}`}>{score}</div>
                 </div>
@@ -699,7 +741,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     aria-label={paused ? 'Resume the run' : 'Pause the run'}
                     aria-pressed={paused}
                     title={paused ? 'Resume (Esc)' : 'Pause (Esc)'}
-                    className="mx-auto flex h-11 w-11 items-center justify-center border border-surfaceLight text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
+                    className="mx-auto flex h-11 w-11 items-center justify-center pixel-btn text-textSecondary hover:text-textPrimary"
                 >
                     {paused ? (
                         <svg viewBox="0 0 12 12" className="h-3.5 w-3.5" aria-hidden="true" shapeRendering="crispEdges"><path d="M3 1h2v1h2v2h2v4H7v2H5v1H3z" fill="currentColor" /></svg>
@@ -725,8 +767,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <div className="flex min-h-[22rem] flex-col items-center justify-center text-center" role="dialog" aria-labelledby="paused-title">
                     <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
                     <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
-                    <button type="button" onClick={resume} autoFocus className="monolithic-btn is-primary mt-8 w-full max-w-[18rem] px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Resume</button>
-                    <button type="button" onClick={quit} className="mt-3 w-full max-w-[18rem] border border-surfaceLight px-6 py-4 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary">Quit the run</button>
+                    <button type="button" onClick={resume} autoFocus className="pixel-btn is-primary mt-8 w-full max-w-[18rem] px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Resume</button>
+                    <button type="button" onClick={quit} className="mt-3 w-full max-w-[18rem] pixel-btn px-6 py-4 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary">Quit the run</button>
                 </div>
             ) : (<>
             {/* The card */}
@@ -753,7 +795,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                                 type="button"
                                 onClick={() => pickOption(o)}
                                 disabled={out}
-                                className={`monolithic-btn px-3 py-4 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}
+                                className={`pixel-btn px-3 py-4 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}
                             >
                                 {o.word}
                             </button>
@@ -799,20 +841,20 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             <div className="mt-4 flex gap-2">
                 <button
                     onClick={skip}
-                    className="flex-1 whitespace-nowrap border border-surfaceLight px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
+                    className="flex-1 whitespace-nowrap pixel-btn px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-textSecondary hover:text-textPrimary"
                 >
                     Skip −{skipCost()}
                 </button>
                 <button
                     onClick={takeHint}
                     disabled={hintUsed}
-                    className="flex-1 whitespace-nowrap border border-surfaceLight px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-accent transition-colors hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex-1 whitespace-nowrap pixel-btn px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-accent disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     {hintUsed ? (fools ? 'Struck' : 'Revealed') : (fools ? 'Strike 2 −50%' : 'Hint −50%')}
                 </button>
                 <button
                     onClick={quit}
-                    className="flex-1 whitespace-nowrap border border-surfaceLight px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-textSecondary transition-colors hover:border-accent/50 hover:text-textPrimary"
+                    className="flex-1 whitespace-nowrap pixel-btn px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-textSecondary hover:text-textPrimary"
                 >
                     Quit
                 </button>
