@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const base = process.env.WE_BASE || '/';
 
 // What a link to the game shows when it is pasted into a message or a post: a title, a line and
-// the picture (public/og.jpg, made by scripts/og-image.py). These must be full addresses, so they
+// the picture (public/og.png, made by scripts/og-image.py). These must be full addresses, so they
 // are written at build time for wherever this build will live. Without them the host fills in a
 // picture of its own. WE_ORIGIN overrides; Netlify sets URL to the site's own address.
 const origin = (process.env.WE_ORIGIN || (base === '/' ? process.env.URL || 'https://wordsedge.netlify.app' : 'https://slayer.studio')).replace(/\/$/, '');
@@ -25,14 +25,14 @@ const shareCard = () => ({
             meta('og:title', TITLE),
             meta('og:description', LINE),
             meta('og:url', page),
-            meta('og:image', `${page}og.jpg`),
+            meta('og:image', `${page}og.png`),
             meta('og:image:width', '1200'),
             meta('og:image:height', '630'),
-            meta('og:image:alt', 'A crystal ball in red haze, over the Words Edge wordmark'),
+            meta('og:image:alt', 'An eye, open, over the Words Edge wordmark'),
             meta('twitter:card', 'summary_large_image', 'name'),
             meta('twitter:title', TITLE, 'name'),
             meta('twitter:description', LINE, 'name'),
-            meta('twitter:image', `${page}og.jpg`, 'name'),
+            meta('twitter:image', `${page}og.png`, 'name'),
         ];
     },
 });

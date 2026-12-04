@@ -1,46 +1,49 @@
 #!/usr/bin/env python3
 """
-The share image for Words Edge (public/og.jpg, 1200 x 630): what a link to the game shows in a
-message or a post. It is the home screen as it stands: the haze, the crystal ball and the pixel
-wordmark, laid out for a card. Nothing is written on it; the link carries the words.
+The share image for Words Edge (public/og.png, 1200 x 630): what a link to the game shows in a
+message or a post. It is the gate: the eye, open, on black, over the pixel wordmark. Nothing is
+written on it; the link carries the words.
 
-The three layers in scripts/og/ are the home screen's own canvases, caught from the running game
-(in the browser console: `document.querySelectorAll('canvas')`, in page order haze, ball, wordmark,
-each saved with toDataURL). Catch them again if the ball or the wordmark is redrawn, then:
+The two layers in scripts/og/ are the game's own canvases, caught from the running game with
+toDataURL: the eye from the gate (the 72 x 44 canvas of components/GateEye.jsx, on a frame where
+it looks straight out) and the wordmark from the home screen (components/WordsEdgeLogo.jsx).
+Catch them again if either is redrawn, then:
 
     python3 scripts/og-image.py
+
+A PNG, not a JPEG: flat red on black is what JPEG smears, and as a PNG it is a few kilobytes.
 """
 import os
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'scripts', 'og')
-OUT = os.path.join(ROOT, 'public', 'og.jpg')
+OUT = os.path.join(ROOT, 'public', 'og.png')
 W, H = 1200, 630
-SCALE = 2          # whole numbers only: every game pixel stays a square
-FOOT = 34          # from the foot of the wordmark to the bottom edge
-OVERLAP = 21       # game pixels the wordmark is pulled up into the ball's base, as on the home screen
+EYE, LOGO = 6, 2   # whole numbers only: every game pixel stays a square
+GAP = 16           # between the eye's canvas and the wordmark's
 
 
-def layer(name):
-    return Image.open(os.path.join(SRC, f'{name}.png')).convert('RGBA')
+def layer(name, scale):
+    im = Image.open(os.path.join(SRC, f'{name}.png')).convert('RGBA')
+    return im, lambda i: i.resize((i.width * scale, i.height * scale), Image.NEAREST)
 
 
 def main():
-    haze, ball, logo = layer('haze'), layer('ball'), layer('logo')
-    ball = ball.resize((ball.width * SCALE, ball.height * SCALE), Image.NEAREST)
-    logo = logo.resize((logo.width * SCALE, logo.height * SCALE), Image.NEAREST)
-    # ball over wordmark, centred; the empty sky above the glass runs off the top
-    ly = H - FOOT - logo.height
-    by = ly + OVERLAP * SCALE - ball.height
+    eye, up = layer('eye', EYE)
+    # The eye's canvas is a near-black box. Outside the lid (and its one-pixel breath of glow) it
+    # should be nothing at all, so the card is one black, not a box on a blacker one.
+    for corner in [(0, 0), (eye.width - 1, 0), (0, eye.height - 1), (eye.width - 1, eye.height - 1)]:
+        ImageDraw.floodfill(eye, corner, (0, 0, 0, 0), thresh=0)
+    eye = up(eye)
+    logo, up = layer('logo', LOGO)
+    logo = up(logo)
+    top = (H - (eye.height + GAP + logo.height)) // 2
     out = Image.new('RGBA', (W, H), (0, 0, 0, 255))
-    # the haze fills the width and stands on the bottom edge, which keeps the ball in its bright middle
-    haze = haze.resize((W, round(haze.height * W / haze.width)), Image.NEAREST)
-    out.alpha_composite(haze, (0, H - haze.height))
-    out.alpha_composite(ball, ((W - ball.width) // 2, by))
-    out.alpha_composite(logo, ((W - logo.width) // 2, ly))
-    out.convert('RGB').save(OUT, 'JPEG', quality=86, optimize=True, progressive=True)
-    print(OUT, os.path.getsize(OUT) // 1024, 'KB')
+    out.alpha_composite(eye, ((W - eye.width) // 2, top))
+    out.alpha_composite(logo, ((W - logo.width) // 2, top + eye.height + GAP))
+    out.convert('RGB').quantize(colors=64, method=Image.MEDIANCUT, dither=Image.NONE).save(OUT, 'PNG', optimize=True)
+    print(OUT, os.path.getsize(OUT), 'bytes')
 
 
 if __name__ == '__main__':
