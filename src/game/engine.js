@@ -319,7 +319,7 @@ function targetPool(prompt) {
 
 // A new rule may not duplicate an existing one, nor exclude a letter that
 // another rule requires.
-function compatible(candidate, active) {
+export function compatible(candidate, active) {
     const positional = ['pos_start', 'pos_end', 'has_char', 'also_has'];
     const family = (t) => (t === 'end_class' ? 'pos_end' : t); // one rule about the ending
     for (const rule of active) {

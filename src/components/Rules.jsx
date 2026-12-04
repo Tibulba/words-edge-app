@@ -33,8 +33,10 @@ export function Rule({ label, value, accent = false, tight = false, small = fals
     );
 }
 
-export function Rules({ card, tight = false, className = '' }) {
-    const rules = rulesInOrder(card);
+// `extraOnly` leaves the letter rule out: a rhyme card shows its word as the heading, so only its extra rules sit here.
+export function Rules({ card, tight = false, className = '', extraOnly = false }) {
+    const rules = rulesInOrder(card).filter((r) => !(extraOnly && r.accent));
+    if (!rules.length) return null;
     const four = rules.length >= 4;
     if (tight) {
         return (

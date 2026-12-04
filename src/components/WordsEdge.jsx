@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, drainFor, optionsFor, knownAnswers } from '../game/engine';
+import { drawCard, checkWord, hintFor, makeRng, WARMUP_CARDS, EARLY_CARDS, tickMsFor, drainFor, knownAnswers } from '../game/engine';
+import { loadRhymes, rhymesReady, drawRhymeCard, checkRhyme, rhymeAnswers } from '../game/rhyme';
 import { Rules } from './Rules';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, byId, dealArcana, history, recordRun, awardCard, collection, newArcana } from '../game/arcana';
@@ -31,11 +32,11 @@ const SKIP_PENALTY = 20;
 // `notice` is the line explaining why the game turned up uninvited. It belongs
 // to the intro screen only: once you press Start, why you got here is moot.
 // `mode`: 'type' is the game - you type the word. 'fools' is Fool's mode,
-// unlocked by The Fool's Cap: the answer is among four options and you pick
-// it. A wrong pick costs what a skip costs and strikes that option; the card
-// stays, still bleeding. Hint strikes two wrong options for half the value.
-// Fool's runs keep no score (no best, nothing to the board) and their only card
-// reward is The Fool's Cap itself, earned again.
+// unlocked by The Fool's Cap: "Rhymes with". The card shows a word and you
+// type one that rhymes with it (game/rhyme.js); extra rules arrive at the
+// game's own thresholds. The hint spells part of a well-known rhyme for half
+// the value. Fool's runs keep no score (no best, nothing to the board) and
+// their only card reward is The Fool's Cap itself, earned again.
 // `daily`: the day number of the Daily (game/daily.js) - the typing game, seeded
 // from the day and dealt by deal rather than by cards cleared, so everyone gets
 // the same cards in the same order whatever they skip. One attempt: the day is
@@ -93,8 +94,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     const [hint, setHint] = useState(null);
     const [hintUsed, setHintUsed] = useState(false);
     const [shake, setShake] = useState(false);
-    const [options, setOptions] = useState([]); // Fool's mode: the four words on offer
-    const [struck, setStruck] = useState([]);   // ... and the ones already shown wrong
+    const [bookLost, setBookLost] = useState(false); // Fool's mode: the rhyme book could not be fetched
     // The card the run earned (see game/arcana) and what this browser holds.
     const [arcana, setArcana] = useState(null); // the cards this run earned, in order
     const [stage, setStage] = useState(0);      // which card of the whole deck is on the stage
@@ -120,9 +120,13 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         // The Daily deals by deal, not by cards cleared, and takes nothing from the
         // score: the ninth card is everyone's ninth card, skips or no skips.
         const stage = isDaily ? run.current?.dealt ?? 0 : clearedCount;
-        const next = drawCard(rng.current, stage, recent.current, { score: isDaily ? Infinity : scoreRef.current, used: used.current, openers: openers.current });
+        // Fool's mode deals rhymes (the book is in hand by now: start waits for it)
+        const next = fools
+            ? drawRhymeCard(rng.current, clearedCount, used.current)
+            : drawCard(rng.current, stage, recent.current, { score: isDaily ? Infinity : scoreRef.current, used: used.current, openers: openers.current });
+        if (!next) return;
         if (run.current) run.current.dealt = (run.current.dealt ?? 0) + 1;
-        if (runSeed == null && clearedCount < EARLY_CARDS) {
+        if (!fools && runSeed == null && clearedCount < EARLY_CARDS) {
             openers.current = [...openers.current, `${next.prompt.val}|${next.letter}`].slice(-OPENERS_KEPT);
             try { localStorage.setItem(OPENERS_KEY, JSON.stringify(openers.current)); } catch { /* private mode: this run only */ }
         }
@@ -140,7 +144,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         recent.current = [...recent.current.slice(-5), next];
         setCard(next);
         play('deal');
-        if (fools) { setOptions(optionsFor(next, rng.current)); setStruck([]); }
         setValue(START_SCORE * next.multiplier);
         setEntry('');
         setMessage('');
@@ -152,6 +155,12 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
     }, [fools, runSeed, isDaily]);
 
     const start = useCallback(() => {
+        // Fool's mode needs its rhyme book before the first card; it is fetched once and kept
+        if (fools && !rhymesReady()) {
+            setBookLost(false);
+            loadRhymes().then((ok) => { if (ok) startRef.current?.(); else setBookLost(true); });
+            return;
+        }
         rng.current = makeRng(runSeed ?? undefined); recent.current = []; used.current = new Set();
         setScore(START_SCORE);
         setStands(0);
@@ -173,6 +182,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             T.current.begin({ fool: fools, onCount: setCount, onGo: () => { setCount(0); play('toll'); deal(0); } });
         } else deal(0);
     }, [deal, tower, fools, runSeed, isDaily, daily]);
+
+    const startRef = useRef(null);
+    startRef.current = start;
 
     // The Daily's result, as the run stands: what is kept when the day ends.
     const dailyNow = useCallback((walked) => ({ peak: run.current?.peak ?? scoreRef.current, cleared: run.current?.cleared ?? 0, trail: run.current?.trail ?? '', walked }), []);
@@ -386,7 +398,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     const submit = () => {
         if (!card || !entry.trim()) return;
-        const verdict = checkWord(card, entry);
+        const verdict = fools ? checkRhyme(card, entry) : checkWord(card, entry);
         if (!verdict) return;
         if (verdict.ok) {
             setSuggestion(null);
@@ -451,9 +463,9 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         setHintUsed(true);
         if (run.current) run.current.hints += 1;
         if (fools) {
-            // strike two of the wrong ones
-            const wrong = options.filter((o) => !o.ok && !struck.includes(o.word)).map((o) => o.word);
-            setStruck((s0) => [...s0, ...wrong.slice(0, 2)]);
+            // part of a well-known rhyme, its first letter given if the card asks for one
+            const first = card.constraints.find((c) => c.type === 'pos_start');
+            setHint(hintFor(rhymeAnswers(card)[0] || card.target, first ? { letter: first.val, rule: { id: 'start' } } : null));
         } else {
             // the hint points at the most familiar answer the card allows, not the one it was built on
             setHint(hintFor(knownAnswers(card)[0] || card.target, card));
@@ -461,31 +473,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         T.current?.hint(Math.max(1, Math.floor(value / 2)) / (START_SCORE * card.multiplier));
         setValue((v) => Math.max(1, Math.floor(v / 2)));
     };
-
-    // Fool's mode: pick one of the four.
-    const pickOption = (opt) => {
-        if (!card || phase !== 'playing' || struck.includes(opt.word)) return;
-        if (opt.ok) { advance(value, true, opt.word); return; }
-        const penalty = skipCost();
-        T.current?.skip(); // it costs what a skip costs, and the wall shows it
-        const next = score - penalty;
-        if (run.current) run.current.wrongPicks = (run.current.wrongPicks || 0) + 1;
-        if (next <= 0) {
-            if (run.current) run.current.outOnMultiplier = card.multiplier;
-            setScore(0);
-            finish();
-            return;
-        }
-        setScore(next);
-        setStruck((s0) => [...s0, opt.word]);
-        reject(`Not that one (−${penalty})`, false);
-    };
-    // 1-4 on the keyboard pick the options
-    useEffect(() => {
-        if (!fools || phase !== 'playing' || paused) return undefined;
-        const onKey = (e) => { const k = Number(e.key); if (k >= 1 && k <= options.length) pickOption(options[k - 1]); };
-        window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-    });
 
     useEffect(() => {
         if (phase === 'playing' && score <= 0) finish();
@@ -505,7 +492,19 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
     let screen;
 
-    if (phase === 'ready') {
+    if (phase === 'ready' && fools) {
+        screen = (
+            <div className="text-center" role="status">
+                <p className="font-data text-[12px] uppercase tracking-[0.18em] text-textSecondary">{bookLost ? 'The rhyme book would not open' : 'Opening the rhyme book'}</p>
+                {bookLost && (
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                        <button type="button" onClick={start} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Try again</button>
+                        {onExit && <button type="button" onClick={onExit} className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary">Home</button>}
+                    </div>
+                )}
+            </div>
+        );
+    } else if (phase === 'ready') {
         screen = (
             <div className="text-center">
                 {notice && (
@@ -598,7 +597,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         const btn = `flex-1 whitespace-nowrap pixel-btn px-1 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] ${tight ? 'py-2' : 'py-3'}`;
         const line = <div aria-hidden="true" className={`h-[2px] w-full transition-colors duration-300 ${message && !overridable ? 'bg-accent/40' : 'bg-surfaceLight'}`} />;
         screen = (
-        <div ref={blockRef} className={tight ? 'min-h-[13.5rem] pt-1' : fools ? 'min-h-[25rem] pt-3' : 'min-h-[22rem] pt-6'}>
+        <div ref={blockRef} className={tight ? 'min-h-[13.5rem] pt-1' : 'min-h-[22rem] pt-6'}>
             <TopBand>
                 <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
                     <div className="flex items-center">
@@ -641,34 +640,28 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 </div>
             ) : (<>
             <div className="text-center">
-                <div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>{card.prompt.label}</div>
+                {fools ? (
+                    /* Fool's mode: the word to rhyme is the card */
+                    <>
+                    <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">Rhymes with</div>
+                    <div key={card.word} className={`glitch-in font-heading font-bold capitalize tracking-tight ${tight ? 'text-3xl' : 'mt-1 text-5xl sm:text-6xl'}`}>{card.word}</div>
+                    </>
+                ) : (
+                    <div className={`font-heading font-bold tracking-tight ${tight ? 'text-2xl' : 'text-3xl sm:text-4xl'}`}>{card.prompt.label}</div>
+                )}
             </div>
             <div className={tight ? 'mt-1' : fools ? 'mt-3' : 'mt-5'}>
-                <Rules card={card} tight={tight} />
+                <Rules card={card} tight={tight} extraOnly={fools} />
             </div>
 
-            {fools ? (
-                <div className="mt-3">
-                    {line}
-                    <div className={`mt-3 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                        {options.map((o) => {
-                            const out = struck.includes(o.word);
-                            return (
-                                <button key={o.word} type="button" onClick={() => pickOption(o)} disabled={out} className={`pixel-btn px-3 py-3 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}>
-                                    {o.word}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            ) : (
-                <div className={`${tight ? 'mt-1' : 'mt-6'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
+            {(
+                <div className={`${tight ? 'mt-1' : fools && !card.constraints.length ? 'mt-3' : 'mt-6'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                     <input
                         ref={inputRef}
                         value={entry}
                         onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
                         onKeyDown={(e) => e.key === 'Enter' && submit()}
-                        placeholder="Type a word"
+                        placeholder={fools ? 'Type a rhyme' : 'Type a word'}
                         autoComplete="off"
                         autoCorrect="off"
                         spellCheck="false"
@@ -696,7 +689,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
             <div className={`flex gap-2 ${tight ? 'mt-2' : 'mt-4'}`}>
                 <button onClick={skip} className={`${btn} text-textSecondary hover:text-textPrimary`}>Skip −{skipCost()}</button>
-                <button onClick={takeHint} disabled={hintUsed} className={`${btn} text-accent disabled:cursor-not-allowed disabled:opacity-40`}>{hintUsed ? (fools ? 'Struck' : 'Revealed') : (fools ? 'Strike 2 −50%' : 'Hint −50%')}</button>
+                <button onClick={takeHint} disabled={hintUsed} className={`${btn} text-accent disabled:cursor-not-allowed disabled:opacity-40`}>{hintUsed ? 'Revealed' : 'Hint −50%'}</button>
                 <button onClick={quit} className={`${btn} text-textSecondary hover:text-textPrimary`}>Quit</button>
             </div>
 
@@ -773,37 +766,25 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             ) : (<>
             {/* The card */}
             <div className="text-center">
-                <div className="font-heading font-bold tracking-tight text-3xl sm:text-4xl">
-                    {card.prompt.label}
-                </div>
+                {fools ? (
+                    /* Fool's mode: the word to rhyme is the card */
+                    <>
+                    <div className="font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">Rhymes with</div>
+                    <div key={card.word} className="glitch-in mt-1 font-heading text-5xl font-bold capitalize tracking-tight sm:text-6xl">{card.word}</div>
+                    </>
+                ) : (
+                    <div className="font-heading font-bold tracking-tight text-3xl sm:text-4xl">
+                        {card.prompt.label}
+                    </div>
+                )}
             </div>
 
-            <div className="mt-5">
-                <Rules card={card} />
+            <div className={fools ? 'mt-3' : 'mt-5'}>
+                <Rules card={card} extraOnly={fools} />
             </div>
 
-            {/* Entry: the four options in Fool's mode, the input otherwise */}
-            {fools ? (
-                <>
-                <Underline className="mt-6" fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
-                <div className={`mt-3 grid grid-cols-2 gap-2 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                    {options.map((o) => {
-                        const out = struck.includes(o.word);
-                        return (
-                            <button
-                                key={o.word}
-                                type="button"
-                                onClick={() => pickOption(o)}
-                                disabled={out}
-                                className={`pixel-btn px-3 py-4 font-heading text-lg capitalize ${out ? 'line-through opacity-30' : ''}`}
-                            >
-                                {o.word}
-                            </button>
-                        );
-                    })}
-                </div>
-                </>
-            ) : (
+            {/* Entry */}
+            {(
             /* the line you write on is the clock: the card's value, red, draining to grey */
             <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                 <input
@@ -811,7 +792,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     value={entry}
                     onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
                     onKeyDown={(e) => e.key === 'Enter' && submit()}
-                    placeholder="Type a word"
+                    placeholder={fools ? 'Type a rhyme' : 'Type a word'}
                     autoComplete="off"
                     autoCorrect="off"
                     spellCheck="false"
@@ -850,7 +831,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     disabled={hintUsed}
                     className="flex-1 whitespace-nowrap pixel-btn px-1 py-3 font-data text-[11px] uppercase tracking-[0.06em] sm:text-[12px] sm:tracking-[0.15em] text-accent disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                    {hintUsed ? (fools ? 'Struck' : 'Revealed') : (fools ? 'Strike 2 −50%' : 'Hint −50%')}
+                    {hintUsed ? 'Revealed' : 'Hint −50%'}
                 </button>
                 <button
                     onClick={quit}

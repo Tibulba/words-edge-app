@@ -15,6 +15,7 @@ import { FrameContext } from './components/Frame';
 import GateEye from './components/GateEye';
 import Sage, { isSageAdmin } from './screens/Sage';
 import { loadLexicon } from './game/lexicon';
+import { loadRhymes } from './game/rhyme';
 import { syncSage } from './game/sage';
 import { towerOn, builderLook, setBuilderLook } from './lib/flags';
 import { hasCloud, submitBest, submitDaily, myRank, nameOf, topScores } from './lib/supabase';
@@ -84,6 +85,7 @@ export default function App() {
         }
         // the lexicon (is this a word?) and what S.A.G.E. has learned, for the verdicts
         loadLexicon();
+        if (collection()['fools-cap']) loadRhymes(); // Fool's mode is open: have its rhyme book in hand
         syncSage();
         const onVis = () => { if (document.hidden) { stopMusic(0.4); stopScore(0.4); } else playFor(screenRef.current); };
         document.addEventListener('visibilitychange', onVis);
