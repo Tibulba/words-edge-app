@@ -2,3 +2,8 @@ node_modules
 dist
 dev-dist
 .DS_Store
+
+# local settings (the cloud keys a local build is made with): never committed
+.env
+.env.*
+!.env.example
