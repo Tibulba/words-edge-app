@@ -654,7 +654,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <Rules card={card} tight={tight} extraOnly={fools} />
             </div>
 
-            {(
                 <div className={`${tight ? 'mt-1' : fools && !card.constraints.length ? 'mt-3' : 'mt-6'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                     <input
                         ref={inputRef}
@@ -670,7 +669,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     />
                     {line}
                 </div>
-            )}
 
             {hint && (
                 <div className={`glitch-in flex flex-col items-center gap-2 ${tight ? 'mt-2' : 'mt-4'}`} aria-label={`Hint: ${hint.map((part) => part.map((t) => (t.shown ? t.ch : 'blank')).join(' ')).join(', ')}`}>
@@ -784,7 +782,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             </div>
 
             {/* Entry */}
-            {(
             /* the line you write on is the clock: the card's value, red, draining to grey */
             <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                 <input
@@ -801,7 +798,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 />
                 <Underline fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
             </div>
-            )}
 
             {hint && (
                 // the answer as tiles: its length at a glance, a few letters in place

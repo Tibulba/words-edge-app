@@ -8,6 +8,11 @@ export default defineConfig({
         VitePWA({
             registerType: 'autoUpdate',
             includeAssets: ['assets/arcana/*.webp', 'icons/*.png'],
+            // The word books (the lexicon, the rhyme book) are fetched when first needed, not precached;
+            // once fetched they are kept, so Fool's mode opens offline after its first visit.
+            workbox: {
+                runtimeCaching: [{ urlPattern: /\/words\/.*\.txt$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'word-books' } }],
+            },
             manifest: {
                 name: 'Words Edge',
                 short_name: 'Words Edge',

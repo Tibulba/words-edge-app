@@ -165,7 +165,8 @@ for (const w of [...familiar]) if (!plain.has(w)) familiar.delete(w);
 
 // ── the words that get in ────────────────────────────────────────────────────
 const STEMS = [[/s$/, ''], [/es$/, ''], [/ies$/, 'y'], [/ed$/, ''], [/ed$/, 'e'], [/d$/, ''], [/ing$/, ''], [/ing$/, 'e'], [/([a-z])\1ing$/, '$1'], [/([a-z])\1ed$/, '$1'], [/er$/, ''], [/er$/, 'e'], [/est$/, ''], [/ly$/, ''], [/ier$/, 'y'], [/iest$/, 'y']];
-const known = (w) => lexicon.has(w) || familiar.has(w) || STEMS.some(([re, to]) => re.test(w) && (lexicon.has(w.replace(re, to)) || familiar.has(w.replace(re, to))));
+const SHORT = new Set('of to do go so no me we he be by my it is in on up at as am an or us if ox ax hi oh ow pa ma ha ah eh um'.split(' '));
+const known = (w) => SHORT.has(w) || lexicon.has(w) || familiar.has(w) || STEMS.some(([re, to]) => re.test(w) && (lexicon.has(w.replace(re, to)) || familiar.has(w.replace(re, to))));
 
 const VOWEL = /[012]$/;
 function tail(pron) {
@@ -179,12 +180,14 @@ function tail(pron) {
     return p.slice(at).map((x) => x.replace(VOWEL, '')).join(' ');
 }
 
+const main = new Map();    // word -> the tail of its first (main) pronunciation
 const tails = new Map();   // word -> Set(tail)
 for (const entry in dictionary) {
     const w = entry.replace(/\(\d+\)$/, '');
     if (!/^[a-z]{2,14}$/.test(w) || !known(w)) continue;
     const t = tail(dictionary[entry]);
     if (!t) continue;
+    if (entry === w) main.set(w, t);
     if (!tails.has(w)) tails.set(w, new Set());
     tails.get(w).add(t);
 }
@@ -196,7 +199,8 @@ for (const [w, ts] of tails) for (const t of ts) { if (!groups.has(t)) groups.se
 // A word with two sounds (read, wind, bow) is never shown: which one is meant?
 // Nor a word the game does not say aloud (blocklist), nor one whose rhymes are
 // only its own family (lights for light is the same word again).
-const famIn = (t, self) => groups.get(t).filter((x) => x !== self && familiar.has(x) && !blocked(x));
+const isFam = (x, t) => familiar.has(x) && !blocked(x) && (main.get(x) ?? t) === t; // (can is "kan", not the "kun" of a hurried sentence)
+const famIn = (t, self) => groups.get(t).filter((x) => x !== self && isFam(x, t));
 const level = { 1: [], 2: [], 3: [] };
 const classic = new Set(CLASSIC);
 for (const w of familiar) {
@@ -215,8 +219,8 @@ for (const n of [1, 2, 3]) lines.push(`@${n}\t${level[n].sort().join(' ')}`);
 const alone = [];
 for (const [t, ws] of [...groups].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     if (ws.length === 1) { alone.push(ws[0]); continue; }
-    const fam = ws.filter((w) => familiar.has(w) && !blocked(w)).sort();
-    const rest = ws.filter((w) => !(familiar.has(w) && !blocked(w))).sort();
+    const fam = ws.filter((w) => isFam(w, t)).sort();
+    const rest = ws.filter((w) => !isFam(w, t)).sort();
     lines.push(`${t}\t${fam.join(' ')}\t${rest.join(' ')}`);
 }
 lines.push(`!\t${[...new Set(alone)].sort().join(' ')}`);

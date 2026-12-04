@@ -62,7 +62,8 @@ function loose(tail) {
     for (let i = 0; i < p.length; i++) {
         const x = p[i], prev = out[out.length - 1], next = p[i + 1];
         if (x === 'R' && i > 0 && VOWELS.has(p[i - 1]) && !(next && VOWELS.has(next))) {
-            if (p[i - 1] === 'AO' || p[i - 1] === 'AA') continue;            // more / saw, far / spa
+            if (p[i - 1] === 'AO') continue;                                 // more / saw
+            if (p[i - 1] === 'AA') { if (!next) continue; out.push('R'); continue; } // far / spa, but heart is not hot
             if (prev === 'IH' || prev === 'IY') out[out.length - 1] = 'IY';  // here / idea
             out.push('AH');
             continue;
@@ -161,7 +162,7 @@ export function drawRhymeCard(rng, cleared = 0, used = new Set()) {
 export function checkRhyme(card, raw) {
     const typed = raw.trim().toLowerCase();
     const w = squash(typed);
-    if (!w) return null;
+    if (!w || !book) return null; // nothing typed, or no book to judge by
     if (sameWord(card.word, w)) return { ok: false, overridable: false, message: 'That is the word itself' };
     for (const c of card.constraints) {
         if (!c.check(typed)) return { ok: false, overridable: false, message: `${c.header}: ${c.val}` };
