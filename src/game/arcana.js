@@ -13,6 +13,7 @@
  * and type live, a glyph where the picture goes) until their art exists.
  * Drop a file at public/assets/arcana/<id>.webp and set `art` here.
  */
+import { asset } from '../lib/base';
 
 export const ARCANA = [
     // Numerals follow the art, which has them baked in (so they are not a
@@ -38,6 +39,8 @@ export const ARCANA = [
     { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, face up.', earn: 'Every other card, held', glyph: 'C' },
     { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word stands higher.', earn: 'The top of the all-time board', glyph: '1' },
 ];
+// (the pictures live in public/assets/arcana; `asset` puts them under the app's base path)
+for (const card of ARCANA) if (card.art) card.art = asset(card.art);
 // Cards earned apart from how a run went: The Collector needs every card but these two; One Above All comes from the board.
 const APART = new Set(['collector', 'one-above-all']);
 

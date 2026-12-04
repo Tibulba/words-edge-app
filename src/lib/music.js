@@ -1,4 +1,5 @@
 import { audioGraph, soundOn } from './sfx';
+import { asset } from './base';
 
 /*
  * The room's music: "Occult Chant Ambience" by Alex_Jauk, from Pixabay
@@ -11,7 +12,7 @@ import { audioGraph, soundOn } from './sfx';
  * gesture unlock cover it too. Start it after the room's light has reached
  * the walls; it eases in over FADE_IN.
  */
-const SRC = '/assets/audio/occult-chant.mp3';
+const SRC = asset('/assets/audio/occult-chant.mp3');
 // The file is normalised to -20 LUFS (peaks at -1.5 dB); through the 0.22
 // master these levels put it around -34 dBFS, under the effects' peaks.
 const LEVEL = 1.0;         // of the master bus

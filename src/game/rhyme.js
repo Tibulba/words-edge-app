@@ -3,6 +3,7 @@ import { blocked } from './blocklist';
 import { isWord } from './lexicon';
 import { learned } from './sage';
 import { EXTRA_CONSTRAINTS, compatible, multiplierFor, WARMUP_CARDS, RULE_2_AT, RULE_3_AT, RULE_4_AT } from './engine';
+import { asset } from '../lib/base';
 
 /*
  * Fool's mode: "Rhymes with". The card shows a word; the answer is any word
@@ -20,7 +21,7 @@ import { EXTRA_CONSTRAINTS, compatible, multiplierFor, WARMUP_CARDS, RULE_2_AT, 
  * word; extra rules arrive at the game's own thresholds and multiply the same
  * way. Fetched once, the first time Fool's mode opens.
  */
-const SRC = '/words/rhymes.txt';
+const SRC = asset('/words/rhymes.txt');
 let book = null;      // { tails: Map(word -> [tail]), groups: Map(tail -> { fam, rest }), alone: Set, levels: [[], [], []] }
 let loading = null;
 

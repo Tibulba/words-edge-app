@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { home } from './base';
 
 /*
  * Accounts and the leaderboard live in Supabase. Without the two env
@@ -17,11 +18,11 @@ export const hasCloud = !!supabase;
 
 export async function signInWithGoogle() {
     if (!supabase) return;
-    await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+    await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: home() } });
 }
 export async function signInWithEmail(email) {
     if (!supabase) return { error: new Error('No cloud') };
-    return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+    return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: home() } });
 }
 export async function signOut() { if (supabase) await supabase.auth.signOut(); }
 

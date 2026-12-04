@@ -14,6 +14,7 @@
  * records the peak so far). A day started and never ended (a crash, a killed
  * app) is not held against the player: it can be played again.
  */
+import { home } from '../lib/base';
 export const DAILY_EPOCH = '2026-11-09';
 // The Daily is earned, not given: it opens once this many runs have been played (any mode).
 export const DAILY_AFTER = 3;
@@ -110,4 +111,4 @@ export function dailyShareText({ day, peak = 0, cleared = 0, trail = '' }) {
     return rows.length ? `${head}\n${rows.join('\n')}` : head;
 }
 /* Where the share points: this site's daily. */
-export const dailyUrl = () => `${typeof window !== 'undefined' ? window.location.origin : 'https://wordsedge.netlify.app'}/?daily`;
+export const dailyUrl = () => home('?daily');

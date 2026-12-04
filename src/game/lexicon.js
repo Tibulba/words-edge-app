@@ -1,5 +1,6 @@
 import { variants } from './spelling';
 import { blocked } from './blocklist';
+import { asset } from '../lib/base';
 
 /*
  * The lexicon: a plain list of English words, British and American spellings
@@ -11,7 +12,7 @@ import { blocked } from './blocklist';
  *
  * Until it has loaded, every word is given the benefit of the doubt.
  */
-const SRC = '/words/english.txt';
+const SRC = asset('/words/english.txt');
 let words = null;
 let loading = null;
 

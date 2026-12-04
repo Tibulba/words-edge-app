@@ -8,6 +8,7 @@ import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 import { BrickCell, BrickShield } from './BrickArt';
 import { Rules } from './Rules';
+import { home } from '../lib/base';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -43,7 +44,7 @@ function RoomCode({ code }) {
     useEffect(() => { if (!copied) return undefined; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
     const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); } catch { /* no clipboard: the tiles are there to read */ } };
     const canShare = typeof navigator !== 'undefined' && !!navigator.share;
-    const share = () => navigator.share({ title: 'Words Edge duel', text: `Duel me on Words Edge. Room code: ${code}`, url: window.location.origin }).catch(() => {});
+    const share = () => navigator.share({ title: 'Words Edge duel', text: `Duel me on Words Edge. Room code: ${code}`, url: home() }).catch(() => {});
     const spelled = code.split('').join(' ');
     return (
         <section aria-labelledby="room-code-label" className="mt-5 border border-accent/50 bg-surface px-4 py-5">
