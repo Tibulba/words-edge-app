@@ -1,18 +1,19 @@
 /*
- * Things that are built but not yet on for everyone.
+ * Switches a browser can flip.
  *
  * The tower: the Tower of Babel scene behind a run and Fool's mode (src/tower).
- * Off unless this browser has asked for it. Open the game once with ?tower=1
- * and it stays on here; ?tower=0 turns it off again.
+ * It is the game now, on for everyone. A browser can still ask for the older,
+ * plain run: open the game once with ?tower=0 and it stays off there;
+ * ?tower=1 brings the tower back.
  */
 const KEY = 'we:tower';
 export function towerOn() {
     try {
         const q = new URLSearchParams(window.location.search).get('tower');
-        if (q === '1' || q === 'on') localStorage.setItem(KEY, 'on');
-        else if (q === '0' || q === 'off') localStorage.removeItem(KEY);
-        return localStorage.getItem(KEY) === 'on';
-    } catch { return false; }
+        if (q === '0' || q === 'off') localStorage.setItem(KEY, 'off');
+        else if (q === '1' || q === 'on') localStorage.removeItem(KEY);
+        return localStorage.getItem(KEY) !== 'off';
+    } catch { return true; }
 }
 
 /*
