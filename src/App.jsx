@@ -194,15 +194,15 @@ export default function App() {
 
             {/* earned by playing: the best, and the board */}
             {played && <p className="mt-6 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Best {h.best.toLocaleString('en-GB')}</p>}
-            {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} onSignIn={() => go('account')} />}
+            {played && hasCloud && <HomeBoard user={user} onMore={() => go('board')} />}
 
             <div className="glitch-in mt-8 flex flex-col items-center gap-3" style={{ animationDelay: '0.42s' }}>
                 {played && hasCloud && (
                     <button type="button" onClick={() => go('account')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                        {user ? `Signed in as ${nameOf(user)}` : 'Sign in for the board'}
+                        {user ? nameOf(user) : 'Sign in'}
                     </button>
                 )}
-                <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">About the game</button>
+                <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">About</button>
                 <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) playFor(screen); else { stopMusic(); stopScore(); } }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
                 </button>
@@ -226,8 +226,8 @@ export default function App() {
                             <button type="button" onClick={() => setHow(false)} aria-label="Close" className="font-heading text-xl leading-none text-textSecondary hover:text-accent">✕</button>
                         </div>
                         <p className="font-heading text-base leading-relaxed text-textPrimary">
-                            You get a category and a letter. Type a word that fits both. The faster you answer, the more points you keep.
-                            Skip if you are stuck; it costs more the further you get. When your points run out, the run ends and you unlock your cards.
+                            You get a category and a letter. Type a word that fits both. Your points drain while you think.
+                            When they run out, the run ends.
                         </p>
                     </div>
                 </div>
@@ -412,7 +412,7 @@ function CardIcon() {
 }
 
 /* The top of the all-time board, on the home screen once you have played: other people's scores, and yours among them. */
-function HomeBoard({ user, onMore, onSignIn }) {
+function HomeBoard({ user, onMore }) {
     const [rows, setRows] = useState(null);
     useEffect(() => { topScores(5).then(setRows); }, [user]);
     if (!rows || rows.length === 0) return null;
@@ -431,7 +431,6 @@ function HomeBoard({ user, onMore, onSignIn }) {
                     </li>
                 ))}
             </ol>
-            {!user && <button type="button" onClick={onSignIn} className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in to put your score up →</button>}
         </div>
     );
 }
@@ -456,7 +455,7 @@ function Collection({ onBack }) {
                 onBack={onBack}
                 title="Your arcana"
                 hintLabel="Your arcana"
-                hint={have ? `Cards for how a run went. Rare ones need a particular kind of run.${tower ? ' A card you hold can be worn: it dresses the builder on your tower.' : ''}` : 'Nothing earned yet. Page through to see what is out there, and what it takes.'}
+                hint={have ? `Cards for how a run went.${tower ? ' The ones you hold can be worn on the tower.' : ''}` : 'Nothing earned yet. Page through to see what is out there.'}
             />
             <ArcanaStage owned={owned} stage={stage} setStage={setStage} worn={worn} onWear={tower ? wear : null} className="mt-6" />
             <ArcanaCollection

@@ -4,7 +4,7 @@ import { loadRhymes, rhymesReady, drawRhymeCard, checkRhyme, rhymeAnswers } from
 import { Rules } from './Rules';
 import WordsEdgeLogo from './WordsEdgeLogo';
 import { ARCANA, byId, dealArcana, history, recordRun, awardCard, collection, newArcana } from '../game/arcana';
-import { ArcanaStage, ArcanaCollection } from './ArcanaCard';
+import { ArcanaStage, ArcanaCollection, ShareArcana } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
@@ -15,7 +15,6 @@ import { towerOn, builderLook, setBuilderLook } from '../lib/flags';
 import TowerStage from '../tower/TowerStage';
 import { useCountUp, Tally, calm } from '../tower/countUp';
 import { seedFor, startDaily, finishDaily, TRAIL_CLEARED, TRAIL_SKIPPED } from '../game/daily';
-import { DailyShare } from './DailyShare';
 
 // Words Edge — single player. The multiplayer duel and the Gemini adjudicator
 // from the standalone build are both dropped: the site is a static SPA, so the
@@ -539,44 +538,39 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent"><Tally to={fools ? cleared : peak} /></div>
                     <div className="mt-8 flex flex-wrap justify-center gap-3">
                         <button onClick={() => setEnding('full')} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">Your card</button>
-                        {/* the Daily is one attempt: in place of Again, the result to share */}
-                        {isDaily ? <DailyShare result={{ day: daily, ...dailyNow(walked) }} primary={false} label="Share" />
-                            : <button onClick={start} className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary">Again</button>}
+                        {/* the Daily is one attempt: no Again */}
+                        {!isDaily && <button onClick={start} className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary">Again</button>}
                     </div>
                 </div>
             </div>
         );
     } else if (phase === 'over') {
         const peak = run.current?.peak ?? score;
+        // One line over the number: how many cards the run cleared (and which Daily it was). Nothing under it.
+        const cards = cleared ? `${cleared} ${cleared === 1 ? 'card' : 'cards'}` : '';
+        const over = isDaily ? `Daily #${daily}${cards && ` · ${cards}`}` : cards || 'Game over';
+        // The row under the card: Again (a Daily is one attempt, so not there), Share for the card on the
+        // stage when there is one to share, Home. Each takes a third of the row at most.
+        const fit = 'min-w-0 max-w-[9rem] flex-1 px-2 py-4';
+        const act = `pixel-btn ${fit} font-data text-[14px] uppercase tracking-[0.1em]`;
+        const quiet = 'text-textSecondary hover:text-textPrimary';
+        const actions = (shared) => (
+            <div className="mx-auto mt-8 flex max-w-[380px] justify-center gap-3">
+                {!isDaily && <button onClick={start} className={`${act} is-primary`}>Again</button>}
+                {shared && <ShareArcana card={shared} primary={isDaily} className={fit} />}
+                {onExit && <button onClick={onExit} className={`${act} ${quiet}`}>Home</button>}
+            </div>
+        );
         screen = (
             <div className="text-center">
-                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{isDaily ? `Daily #${daily}${walked ? ' · walked away' : ''}` : 'Game over'}</p>
+                <p className="font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary">{over}</p>
                 <div className={`mt-4 font-heading font-bold text-accent ${compact ? 'text-5xl' : 'text-7xl'}`}>{peak.toLocaleString('en-GB')}</div>
-                <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">
-                    Peak · {cleared} {cleared === 1 ? 'card' : 'cards'} cleared
-                </p>
 
                 {/* The stage: the whole arcana, paged with the triangles, opening on the
-                    first card this run unlocked; the run's unlocks are marked, and Share is
-                    offered for cards you own. Shared with Your Arcana (ArcanaStage). */}
-                {arcana && <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} share worn={look} onWear={tower ? wear : null} className="mt-8" />}
-
-                <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    {/* a Daily is one attempt a day: the result goes out instead of a run going again */}
-                    {isDaily ? <DailyShare result={{ day: daily, ...dailyNow(walked) }} /> : (
-                        <button onClick={start} className="pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em]">
-                            Again
-                        </button>
-                    )}
-                    {onExit && (
-                        <button
-                            onClick={onExit}
-                            className="pixel-btn px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] text-textSecondary hover:text-textPrimary"
-                        >
-                            Home
-                        </button>
-                    )}
-                </div>
+                    first card this run unlocked, face down. Shared with Your Arcana (ArcanaStage). */}
+                {arcana
+                    ? <ArcanaStage owned={owned} stage={stage} setStage={setStage} unlocked={arcana} actions={actions} worn={look} onWear={tower ? wear : null} className="mt-8" />
+                    : actions(null)}
 
                 {/* The grid is a jump index into the stage: any slot, earned or not. */}
                 <ArcanaCollection
@@ -628,15 +622,14 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             {paused ? (
                 <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[13rem]' : 'min-h-[20rem]'}`} role="dialog" aria-labelledby="paused-title">
                     <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
-                    <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
                     <button type="button" onClick={resume} autoFocus className={`pixel-btn is-primary w-full max-w-[18rem] px-6 font-data text-[14px] uppercase tracking-[0.12em] ${tight ? 'mt-4 py-3' : 'mt-8 py-5'}`}>Resume</button>
-                    <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] pixel-btn px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit the run</button>
+                    <button type="button" onClick={quit} className={`mt-3 w-full max-w-[18rem] pixel-btn px-6 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary ${tight ? 'py-2.5' : 'py-4'}`}>Quit</button>
                 </div>
             ) : !card ? (
                 /* the countdown: three stones of footing, in step with the scene. Just the number */
                 <div className={`flex flex-col items-center justify-center text-center ${tight ? 'min-h-[12rem]' : 'min-h-[18rem]'}`} role="status" aria-live="polite">
                     <div key={count} className={`glitch-in font-heading font-bold leading-none tracking-tight ${tight ? 'text-7xl' : 'text-8xl'}`}>{count || ''}</div>
-                    {isDaily && <p className="mt-5 font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">Daily #{daily} · the same cards for everyone</p>}
+                    {isDaily && <p className="mt-5 font-data text-[11px] uppercase tracking-[0.18em] text-textSecondary">Daily #{daily}</p>}
                 </div>
             ) : (<>
             <div className="text-center">
@@ -681,7 +674,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                             </div>
                         ))}
                     </div>
-                    <span className="font-data text-[10px] uppercase tracking-[0.2em] text-textSecondary">{hint.reduce((n, part) => n + part.length, 0)} letters</span>
                 </div>
             )}
 
@@ -694,7 +686,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             <div className={`text-center ${tight ? 'mt-1.5 min-h-[1.5rem]' : 'mt-4 min-h-[3.5rem]'}`}>
                 {unlock && (
                     <p key={unlock.mult} className="glitch-in font-data text-[13px] uppercase tracking-[0.18em] text-accent">
-                        Rule {unlock.rules} unlocked · {unlock.mult}× value
+                        Rule {unlock.rules} · {unlock.mult}× value
                     </p>
                 )}
                 {message && <p className="font-data text-[13px] uppercase tracking-[0.12em] text-accent">{message}</p>}
@@ -757,9 +749,8 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             {paused ? (
                 <div className="flex min-h-[22rem] flex-col items-center justify-center text-center" role="dialog" aria-labelledby="paused-title">
                     <h2 id="paused-title" className="font-heading text-4xl font-bold tracking-tight">Paused</h2>
-                    <p className="mt-3 max-w-[18rem] font-heading text-base text-textSecondary">The clock is stopped. The card stays hidden until you come back.</p>
                     <button type="button" onClick={resume} autoFocus className="pixel-btn is-primary mt-8 w-full max-w-[18rem] px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Resume</button>
-                    <button type="button" onClick={quit} className="mt-3 w-full max-w-[18rem] pixel-btn px-6 py-4 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary">Quit the run</button>
+                    <button type="button" onClick={quit} className="mt-3 w-full max-w-[18rem] pixel-btn px-6 py-4 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-textPrimary">Quit</button>
                 </div>
             ) : (<>
             {/* The card */}
@@ -810,7 +801,6 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                             </div>
                         ))}
                     </div>
-                    <span className="font-data text-[10px] uppercase tracking-[0.2em] text-textSecondary">{hint.reduce((n, part) => n + part.length, 0)} letters</span>
                 </div>
             )}
 
@@ -842,7 +832,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                     verdict zone so it can't move the layout, and glitches in. */}
                 {unlock && (
                     <p key={unlock.mult} className="glitch-in font-data text-[13px] uppercase tracking-[0.18em] text-accent">
-                        Rule {unlock.rules} unlocked · {unlock.mult}× value
+                        Rule {unlock.rules} · {unlock.mult}× value
                     </p>
                 )}
                 {message && <p className="font-data text-[13px] uppercase tracking-[0.12em] text-accent">{message}</p>}

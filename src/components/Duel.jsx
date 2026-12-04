@@ -49,7 +49,6 @@ function RoomCode({ code }) {
     return (
         <section aria-labelledby="room-code-label" className="mt-5 border border-accent/50 bg-surface px-4 py-5">
             <h3 id="room-code-label" className="text-center font-data text-[12px] uppercase tracking-[0.15em] text-textPrimary">Room code</h3>
-            <p className="mt-1 text-center font-heading text-sm text-textSecondary">Share this code with your friend</p>
             <p role="img" aria-label={`Room code: ${spelled}`} className="mt-4 flex justify-center gap-2">
                 {code.split('').map((ch, i) => (
                     <span key={i} aria-hidden="true" className="flex h-16 w-12 items-center justify-center border border-surfaceLight bg-background font-data text-[34px] leading-none text-textPrimary">{ch}</span>
@@ -366,10 +365,7 @@ export default function Duel({ onExit }) {
         return (
             <div className="pt-1">
                 {band}
-                <p className="font-heading text-base text-textSecondary">
-                    Same card, both of you. The first right word takes a shot at the other grid. Find their three shields, and the next shot ends it.
-                </p>
-                <div className="mt-8 flex flex-col gap-3">
+                <div className="mt-2 flex flex-col gap-3">
                     <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="pixel-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
                     <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="pixel-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
                     <div className="flex gap-2">
@@ -395,13 +391,13 @@ export default function Duel({ onExit }) {
                     <>
                         {title('Waiting')}
                         <p className="mt-2 font-heading text-base text-textSecondary">
-                            {kind === 'host' ? `Share the code. ${peers.length > 1 ? 'They are in; waiting for their shields.' : 'Waiting for the other player.'}` : 'Shields sent. Waiting for the host to begin.'}
+                            {kind === 'host' ? (peers.length > 1 ? 'They are placing their shields.' : 'No one has joined yet.') : 'The host starts the match.'}
                         </p>
                     </>
                 )}
                 {kind === 'host' && code && peers.length < 2 && <RoomCode code={code} />}
                 <div className="mt-6">
-                    <div className="mx-auto mb-2 flex max-w-[268px] items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"><span>Your grid</span><span>{shields.length}/{SHIELDS} placed</span></div>
+                    <div className="mb-2 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary" aria-label={`${shields.length} of ${SHIELDS} shields placed`}>{shields.length}/{SHIELDS}</div>
                     <Grid marks={placed} onPick={stage === 'place' ? toggle : null} size="max-w-[268px]" />
                 </div>
                 {stage === 'place' && (
@@ -413,8 +409,8 @@ export default function Duel({ onExit }) {
                             aria-pressed={marks}
                             className="mt-6 flex w-full items-center justify-between pixel-btn px-4 py-3 text-left font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary"
                         >
-                            <span>Mark my shots on their grid</span>
-                            <span className={marks ? 'text-accent' : ''}>{marks ? 'On' : 'Off · you remember'}</span>
+                            <span>Mark my shots</span>
+                            <span className={marks ? 'text-accent' : ''}>{marks ? 'On' : 'Off'}</span>
                         </button>
                         <button type="button" onClick={ready} disabled={shields.length !== SHIELDS} className="pixel-btn is-primary mt-4 w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em] disabled:opacity-40">Ready</button>
                     </>
@@ -437,7 +433,6 @@ export default function Duel({ onExit }) {
             <div className="pt-1 text-center duel-enter">
                 {band}
                 <div className={`glitch-in mt-4 font-heading text-5xl font-bold ${won ? 'text-accent' : ''}`}>{won ? 'You win' : `${foe.name} wins`}</div>
-                <p className="mt-3 font-heading text-base text-textSecondary">{won ? 'Their shields fell and your shot got through.' : 'Your shields fell and their shot got through.'}</p>
                 <div className="mx-auto mt-8 grid max-w-[460px] grid-cols-2 gap-4">
                     <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Your grid · {shieldsLeft(mine)} left</div><Grid marks={marksFor(mine, { showShields: true })} size="max-w-[140px] sm:max-w-[204px]" /></div>
                     <div><div className="mb-2 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{foe.name} · {shieldsLeft(foe)} left</div><Grid marks={marksFor(foe, { showShields: true, showMisses: true })} size="max-w-[140px] sm:max-w-[204px]" /></div>
@@ -470,10 +465,10 @@ export default function Duel({ onExit }) {
             : result.t === 'miss' ? (shooterIsMe ? 'Nothing there' : 'They missed') : ''
             : shooterIsMe ? 'Your shot' : `${foe.name} is aiming`;
         const sub = result
-            ? result.t === 'hit' ? `${shieldsLeft(target)} ${shieldsLeft(target) === 1 ? 'shield' : 'shields'} left · it stays on the board`
-            : result.t === 'kill' ? (shooterIsMe ? `${word ? `${word} · ` : ''}no shields left: the word was enough` : 'No shields left: the word was enough')
-            : shooterIsMe ? (result.again ? 'You had tried that cell before' : marks ? 'The cell is marked' : 'No mark is left. Remember it.') : 'Their shot is marked on your grid'
-            : shooterIsMe ? `${word ? `${word} · ` : ''}pick a cell on their grid` : `${word ? `${word} · ` : ''}they were first`;
+            ? result.t === 'hit' ? `${shieldsLeft(target)} ${shieldsLeft(target) === 1 ? 'shield' : 'shields'} left`
+            : result.t === 'kill' ? 'No shields left'
+            : shooterIsMe && result.again ? 'Tried before' : ''
+            : word;
         const struck = result && (result.t === 'hit' || result.t === 'kill');
         return (
             <div key={`${view.round}:${view.phase}`} className={`pt-2 duel-enter ${struck ? 'duel-hit' : ''}`}>
@@ -482,7 +477,7 @@ export default function Duel({ onExit }) {
                 <div className="text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{shooterIsMe ? `${foe.name}'s grid` : 'Your grid'}</div>
                 <div className="mt-2"><Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent={!result} full={!!result} /></div>
                 <div className={`mt-8 text-center font-heading text-3xl font-bold tracking-tight ${struck ? 'text-accent' : ''}`}>{headline}</div>
-                <p className="mt-2 text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
+                <p className="mt-2 min-h-[1.5em] text-center font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">{sub}</p>
                 <div className="mt-8">
                     <Grid
                         marks={marksFor(target, { showShields: !shooterIsMe, showMisses: shooterIsMe ? marks : true })}

@@ -13,11 +13,11 @@ export default function Leaderboard({ user, onBack, onSignIn }) {
         <div className="pt-1">
             <ScreenHead onBack={onBack} title="All time" right={me && <span className="font-data text-[11px] uppercase tracking-[0.12em] text-accent">You · #{me.rank}</span>} />
             {!user && (
-                <button type="button" onClick={onSignIn} className="mt-3 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in to get on it →</button>
+                <button type="button" onClick={onSignIn} className="mt-3 font-data text-[12px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">Sign in →</button>
             )}
             <ol className="mt-6 divide-y divide-surfaceLight border-y border-surfaceLight">
                 {rows === null && <li className="py-4 font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">Loading</li>}
-                {rows && rows.length === 0 && <li className="py-4 font-heading text-base text-textSecondary">No one yet. Be the first.</li>}
+                {rows && rows.length === 0 && <li className="py-4 font-heading text-base text-textSecondary">No one yet.</li>}
                 {rows && rows.map((r, i) => {
                     const you = user && r.handle === mine && me && r.best === me.best;
                     return (

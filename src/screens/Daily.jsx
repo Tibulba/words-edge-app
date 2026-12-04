@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScreenHead } from '../components/Nav';
-import { DailyShare, Trail } from '../components/DailyShare';
+import { Trail } from '../components/DailyShare';
 import { dateOf, streak, untilNext } from '../game/daily';
 import { hasCloud, submitDaily, dailyTop, nameOf } from '../lib/supabase';
 
@@ -28,25 +28,24 @@ export default function Daily({ day, result, user, onBack, onSignIn }) {
                 onBack={onBack}
                 title={`Daily #${day}`}
                 hintLabel="The Daily"
-                hint="One run a day, the same cards for everyone, one attempt. Your result stands until midnight, when the next one opens."
+                hint="One run a day, the same cards for everyone. One attempt."
             />
             <p className="mt-4 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{date}{result.walked ? ' · walked away' : ''}</p>
             <div className="mt-3 font-heading text-7xl font-bold leading-none tracking-tight tabular-nums text-accent">{result.peak.toLocaleString('en-GB')}</div>
-            <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">Peak · {result.cleared} {result.cleared === 1 ? 'card' : 'cards'} cleared</p>
+            <p className="mt-2 font-data text-[12px] uppercase tracking-[0.1em] text-textSecondary">{result.cleared} {result.cleared === 1 ? 'card' : 'cards'}</p>
             <Trail trail={result.trail} className="mx-auto mt-4 max-w-[240px]" />
             {days > 1 && <p className="mt-4 font-data text-[11px] uppercase tracking-[0.15em] text-accent">{days} days running</p>}
-            <div className="mt-8 flex justify-center"><DailyShare result={result} /></div>
             <p className="mt-6 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Next daily in {left}</p>
 
             {hasCloud && (
                 <div className="mt-10 text-left">
                     <div className="mb-2 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
                         <span>Today's board</span>
-                        {!user && <button type="button" onClick={onSignIn} className="hover:text-accent">Sign in to put yours up →</button>}
+                        {!user && <button type="button" onClick={onSignIn} className="hover:text-accent">Sign in →</button>}
                     </div>
                     <ol className="divide-y divide-surfaceLight border-y border-surfaceLight">
                         {rows === null && <li className="py-3 font-data text-[11px] uppercase tracking-[0.12em] text-textSecondary">Loading</li>}
-                        {rows && rows.length === 0 && <li className="py-3 font-heading text-base text-textSecondary">No one on it yet today.</li>}
+                        {rows && rows.length === 0 && <li className="py-3 font-heading text-base text-textSecondary">No one yet.</li>}
                         {rows && rows.map((r, i) => {
                             const you = user && r.handle === mine && r.peak === result.peak;
                             return (

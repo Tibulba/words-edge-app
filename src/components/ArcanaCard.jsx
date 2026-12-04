@@ -73,7 +73,6 @@ export function ArcanaCard({ card, locked = false, className = '' }) {
             <div className={`font-heading text-[length:11.36cqw] leading-none ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.numeral}</div>
             <div className="flex flex-col items-center">
                 <div className="font-heading text-[length:45.4cqw] leading-none outline-text select-none" aria-hidden="true">{locked ? '?' : card.glyph}</div>
-                {!locked && <div className="mt-[2.4cqw] font-data text-[length:max(8px,3.03cqw)] leading-none tracking-[0.2em] uppercase text-textSecondary">Illustration to come</div>}
             </div>
             <div>
                 <div className={`font-heading text-[length:9.47cqw] leading-tight ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.name}</div>
@@ -131,7 +130,7 @@ function Describe({ card, got, count }) {
             <div className="font-data text-[11px] uppercase tracking-[0.2em] text-accent">{card.numeral} · {card.name}</div>
             {got && <p className="mt-2 font-heading text-base leading-relaxed text-textPrimary">{card.reading}</p>}
             <p className={`${got ? 'mt-3' : 'mt-2'} font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary`}>
-                {got ? card.earn : `Not yet · ${card.earn}`}{got && count > 1 ? ` · earned ${count} times` : ''}
+                {card.earn}{got && count > 1 ? ` · ${count} times` : ''}
             </p>
         </>
     );
@@ -169,15 +168,20 @@ function Describe({ card, got, count }) {
 
 /*
  * The stage: one card of the whole arcana, with triangles to page through all
- * of it (wrapping), a numeral and position beneath, and a ? for its words.
- * Used at the end of a run (with the run's unlocks marked, and Share) and on
- * the Your Arcana screen. Cards not yet earned show as a pixelated tease.
+ * of it (wrapping) and a ? for its words. The card does the talking: nothing
+ * is written round it but a count when a run unlocked more than one.
+ * Used at the end of a run (with the run's unlocks face down, and Share) and
+ * on the Your Arcana screen. Cards not yet earned show as a pixelated tease.
  *
  * With the tower on, a card is also something to wear: pass `onWear` (and
  * `worn`, the look worn now) and the card on the stage shows its look, with
  * a button to put it on the builder or take it off (WearLook, below).
+ *
+ * `actions`, if given, draws the row under the stage. It is called with the
+ * card on the stage when that card can be shared (held, and face up), else
+ * null, so a screen can put Share beside its own buttons (ShareArcana, below).
  */
-export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = false, worn = null, onWear = null, className = '' }) {
+export function ArcanaStage({ owned, stage, setStage, unlocked = [], actions = null, worn = null, onWear = null, className = '' }) {
     const shown = ARCANA[stage];
     const got = !!owned[shown.id];
     const isUnlocked = unlocked.some((a) => a.id === shown.id);
@@ -187,17 +191,16 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = fal
     const [turned, setTurned] = useState(() => new Set());
     const faceDown = isUnlocked && !turned.has(shown.id);
     const turn = () => { if (!faceDown) return; play('woosh'); setTurned((s) => new Set(s).add(shown.id)); };
-    const label = isUnlocked
-        ? (unlocked.length > 1 ? `You unlocked ${unlocked.length} cards` : 'You unlocked') + (faceDown ? (unlocked.length > 1 ? ' · turn them over' : ' · turn it over') : '')
-        : got ? '' : 'Not yet';
+    // One card needs no caption. Several do: the others are elsewhere in the deck.
+    const several = unlocked.length > 1;
     // The card owns its width; the triangles don't take any: they sit just
     // outside it. On a phone the card is drawn a size down (256px of a 335px
     // body), which leaves each of them a 36px margin; from sm: there is more.
     const tri = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center justify-center text-textSecondary transition-colors hover:text-accent sm:w-11';
     return (
         <div className={`text-center ${className}`}>
-            <p className={`min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] ${isUnlocked ? 'text-accent' : 'text-textSecondary'}`}>{label}</p>
-            <div className="relative mx-auto mt-4 w-[min(256px,70vw)] sm:w-[380px]">
+            {several && <p className="mb-4 min-h-[1.25em] font-data text-[12px] uppercase tracking-[0.15em] text-accent">{isUnlocked ? `${unlocked.length} new cards` : ''}</p>}
+            <div className="relative mx-auto w-[min(256px,70vw)] sm:w-[380px]">
                 <div key={shown.id} className="glitch-in relative">
                     {isUnlocked ? (
                         // a card this run earned: its back until it is turned, the two sides of one turn (index.css, .arcana-flip)
@@ -213,21 +216,19 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], share = fal
                 <button type="button" onClick={() => step(-1)} aria-label="Previous card" className={`${tri} -left-9 sm:-left-12`}><PixelTri dir="left" /></button>
                 <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} -right-9 sm:-right-12`}><PixelTri dir="right" /></button>
             </div>
-            {/* face down, the card keeps its numeral to itself */}
-            <p className="mt-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">{faceDown ? '?' : shown.numeral} · {stage + 1} / {ARCANA.length}</p>
-            {!faceDown && onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-5" />}
-            {!faceDown && share && got && <div className="mt-6 flex justify-center"><ShareArcana card={shown} /></div>}
+            {!faceDown && onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-6" />}
+            {actions && actions(got && !faceDown ? shown : null)}
         </div>
     );
 }
 
-/* The back of a card: the frame, a lattice, and the eye from the gate, open and looking. A tap turns it over. */
+/* The back of a card: the frame, a lattice, and the eye from the gate, open and looking. A tap turns it
+   over, and the one line under the eye says so. */
 function CardBack({ onTurn }) {
     return (
-        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-frame arcana-back flex aspect-[2/3] w-full flex-col items-center justify-between px-4 py-6 text-center sm:px-6 sm:py-8">
-            <div className="font-data text-[10px] uppercase tracking-[0.3em] text-accent/70">Words Edge</div>
+        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-frame arcana-back relative flex aspect-[2/3] w-full items-center justify-center px-4 py-6 text-center sm:px-6 sm:py-8">
             <GateEye />
-            <div className="font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Tap to turn it over</div>
+            <div className="absolute inset-x-0 bottom-[7%] font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Turn it over</div>
         </button>
     );
 }
@@ -246,43 +247,41 @@ export function WearLook({ card, got, worn, onWear, className = '' }) {
     if (!has) return null;
     const on = worn === card.id;
     return (
-        <div className={`flex flex-col items-center gap-2 ${className}`}>
-            <div className="flex items-center justify-center gap-4">
-                <canvas
-                    ref={ref}
-                    aria-hidden="true"
-                    className={`shrink-0 transition-[filter,opacity] duration-300 ${got ? '' : 'opacity-40 brightness-0 invert-[0.3]'}`}
-                    style={{ width: BUILDER_W * 3, height: BUILDER_H * 3, imageRendering: 'pixelated' }}
-                />
-                {got ? (
-                    <button
-                        type="button"
-                        onClick={() => onWear(on ? null : card.id)}
-                        aria-pressed={on}
-                        className={`pixel-btn px-5 py-3 font-data text-[12px] uppercase tracking-[0.12em] ${on ? 'is-primary text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
-                    >
-                        {on ? 'Wearing · take it off' : 'Wear it'}
-                    </button>
-                ) : (
-                    <span className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary/60">Earn the card to wear it</span>
-                )}
-            </div>
-            {got && <p className="font-heading text-sm text-textSecondary">{on ? 'Your builder wears this on the tower.' : 'Dress your builder as this card on the tower.'}</p>}
+        <div className={`flex items-center justify-center gap-4 ${className}`}>
+            <canvas
+                ref={ref}
+                aria-hidden="true"
+                className={`shrink-0 transition-[filter,opacity] duration-300 ${got ? '' : 'opacity-40 brightness-0 invert-[0.3]'}`}
+                style={{ width: BUILDER_W * 3, height: BUILDER_H * 3, imageRendering: 'pixelated' }}
+            />
+            {/* the figure says what the button is for; a card not held shows it in shadow and offers nothing */}
+            {got && (
+                <button
+                    type="button"
+                    onClick={() => onWear(on ? null : card.id)}
+                    aria-pressed={on}
+                    aria-label={on ? `Take off ${card.name}` : `Wear ${card.name} on the tower`}
+                    className={`pixel-btn px-5 py-3 font-data text-[12px] uppercase tracking-[0.12em] ${on ? 'is-primary text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
+                >
+                    {on ? 'Take off' : 'Wear'}
+                </button>
+            )}
         </div>
     );
 }
 
-/* Share control: opens the share sheet for the card's page. */
-export function ShareArcana({ card, className = '' }) {
+/* Share control: opens the share sheet for the card's page. `className` carries the button's size. */
+export function ShareArcana({ card, primary = true, className = 'px-8 py-4' }) {
     const [open, setOpen] = useState(false);
     return (
         <>
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className={`pixel-btn is-primary px-8 py-4 font-data text-[14px] uppercase tracking-[0.1em] ${className}`}
+                aria-label={`Share ${card.name}`}
+                className={`pixel-btn font-data text-[14px] uppercase tracking-[0.1em] ${primary ? 'is-primary' : 'text-textSecondary hover:text-textPrimary'} ${className}`}
             >
-                Share the card
+                Share
             </button>
             <ShareModal
                 open={open}
@@ -304,10 +303,7 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
     const have = Object.keys(owned || {}).length;
     return (
         <div className={className}>
-            <div className="mb-3 flex items-baseline justify-between font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">
-                <span>Your arcana</span>
-                <span>{have} / {ARCANA.length}</span>
-            </div>
+            <div className="mb-3 font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary" aria-label={`${have} of ${ARCANA.length} cards`}>{have} / {ARCANA.length}</div>
             <div className="grid grid-cols-9 gap-1.5 sm:grid-cols-[repeat(var(--n),minmax(0,1fr))]" style={{ '--n': ARCANA.length }}>
                 {ARCANA.map((c) => {
                     const got = owned && owned[c.id];
@@ -327,7 +323,7 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
                                 key={c.id}
                                 type="button"
                                 onClick={() => onSelect && onSelect(c)}
-                                title={got ? `${c.name} · ${c.earn}` : `Not yet · ${c.earn}`}
+                                title={got ? `${c.name} · ${c.earn}` : c.earn}
                                 aria-label={got ? `See ${c.name}` : `Preview ${c.name}, not yet earned`}
                                 aria-pressed={!!now}
                                 style={shine}
@@ -337,7 +333,7 @@ export function ArcanaCollection({ owned, current, onSelect, browseLocked = fals
                             </button>
                         );
                     }
-                    return <div key={c.id} title="Not yet" className={cls} aria-hidden="true">·</div>;
+                    return <div key={c.id} className={cls} aria-hidden="true">·</div>;
                 })}
             </div>
         </div>

@@ -36,7 +36,7 @@ export default function Account({ user, onBack }) {
     return (
         <div className="pt-1">
             <ScreenHead onBack={onBack} title="Get on the board" />
-            <p className="mt-2 font-heading text-base text-textSecondary">Sign in and your best run goes on the all-time leaderboard. No password: Google, or a link by email.</p>
+            <p className="mt-2 font-heading text-base text-textSecondary">Your best run goes on the board. No password.</p>
             <button type="button" onClick={signInWithGoogle} className="pixel-btn mt-6 w-full px-6 py-4 font-data text-[13px] uppercase tracking-[0.12em]">Continue with Google</button>
             <div className="my-4 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">or</div>
             {sent ? (
