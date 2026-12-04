@@ -781,8 +781,7 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
                 <Rules card={card} extraOnly={fools} />
             </div>
 
-            {/* Entry */}
-            /* the line you write on is the clock: the card's value, red, draining to grey */
+            {/* Entry: the line you write on is the clock - the card's value, red, draining to grey */}
             <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
                 <input
                     ref={inputRef}
