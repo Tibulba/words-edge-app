@@ -28,16 +28,16 @@ export const ARCANA = [
     { id: 'hyphenated', numeral: 'V', name: 'The Hyphenated Man', reading: 'Struck through, moved on. The page held.', earn: '3 or more skips, still finished above 100', art: '/assets/arcana/the-hyphenated-man.webp' },
     { id: 'towel', numeral: 'VI', name: 'The Towel', reading: 'One letter. The whole line.', earn: 'Out on a single 25× card', art: '/assets/arcana/the-towel.webp', crop: 0.18 },
     { id: 'deadline', numeral: 'VII', name: 'Deadline', reading: 'The full stop. Start another sentence.', earn: 'Score hit exactly 0', art: '/assets/arcana/deadline.webp', crop: 0.27 },
-    { id: 'advocate', numeral: 'VIII', name: "The Devil's Advocate", reading: 'Every word means what you say it means.', earn: 'Your first "I\'m right"', glyph: 'D' },
+    { id: 'advocate', numeral: 'VIII', name: "The Devil's Advocate", reading: 'Every word means what you say it means.', earn: 'Your first "I don\'t care, I\'m right"', art: '/assets/arcana/the-devils-advocate.webp' },
     { id: 'asterisk', numeral: 'XVII', name: 'The Asterisk', reading: 'Dog-ear this page.', earn: 'A new personal best', art: '/assets/arcana/the-asterisk.webp', crop: 0.2 },
-    { id: 'pun', numeral: 'X', name: 'The Pun', reading: 'The first letter gets the gold.', earn: 'A peak score over 1,000', glyph: 'P' },
-    { id: 'last-word', numeral: 'XI', name: 'The Last Word', reading: 'Nothing to add.', earn: 'A peak score over 5,000', glyph: '"' },
+    { id: 'pun', numeral: 'X', name: 'The Pun', reading: 'The first letter gets the gold.', earn: 'A peak score over 1,000', art: '/assets/arcana/the-pun.webp' },
+    { id: 'last-word', numeral: 'XI', name: 'The Last Word', reading: 'Nothing to add.', earn: 'A peak score over 5,000', art: '/assets/arcana/the-last-word.webp' },
     { id: 'hierophant', numeral: 'V', name: 'The Hierophant', reading: 'Three rules. One word. Ordained.', earn: 'Cleared a card carrying three letter rules at once', art: '/assets/arcana/the-hierophant.webp' },
-    { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you eventually.', earn: 'Solved at the last possible second', glyph: 'w' },
+    { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you eventually.', earn: 'Solved at the last possible second', art: '/assets/arcana/the-hanged-word.webp' },
     { id: 'dictionary', numeral: 'IX', name: "The Devil's Dictionary", reading: 'Not in the dictionary. Yet.', earn: '"I\'m right" used 3 or more times', art: '/assets/arcana/the-devils-dictionary.webp' },
     // The two that stand apart from the run itself: the whole deck held, and the top of the board.
-    { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, face up.', earn: 'Every other card, held', glyph: 'C' },
-    { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word stands higher.', earn: 'The top of the all-time board', glyph: '1' },
+    { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, face up.', earn: 'Every other card, held', art: '/assets/arcana/the-collector.webp' },
+    { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word stands higher.', earn: 'The top of the all-time board', art: '/assets/arcana/one-above-all.webp' },
 ];
 // (the pictures live in public/assets/arcana; `asset` puts them under the app's base path)
 for (const card of ARCANA) if (card.art) card.art = asset(card.art);
