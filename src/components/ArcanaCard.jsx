@@ -8,23 +8,71 @@ import { LOOKS, paintThumb, BUILDER_W, BUILDER_H } from '../tower/builders';
 
 /*
  * The card a run earned, on the game-over screen, and the row of what this
- * browser has collected so far. Illustrated cards show their art; the rest
- * show the placeholder frame (numeral, a glyph, name, reading, how it is
- * earned) until the art exists.
+ * browser has collected so far.
+ *
+ * Every card is the same card, set here: a frame, a star in each corner, the
+ * rules down its sides, the numeral over its ornament, the name, a divider,
+ * the reading, a short rule and how the card is earned. Only the picture is a
+ * card's own (card.art: the illustration alone, see scripts/arcana-art.py).
+ * The cards were first drawn whole, each with a frame and lettering of its
+ * own that no two quite shared; this is those, measured, and made one.
+ *
+ * It is laid out on the drawn cards' grid, 1024 x 1536. The frame, ornaments,
+ * numeral and name are one SVG on that grid. The picture lies under it from
+ * the top left corner at the card's full width, which is where it lay on the
+ * drawn card. The reading and the earn line are text over the foot, sized
+ * from the card's own width (cqw: the card is a container, index.css), so
+ * they wrap as text does and the card holds together at any size.
  */
 
 // Film grain, drawn by the browser: no asset to ship. Same trick the studio
 // site uses for its overlay.
 const GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")";
 
+/* The four-pointed star the cards are dotted with: at the corners, and in the middle of each ornament. */
+const star = (cx, cy, rx, ry) => {
+    const k = Math.min(rx, ry) * 0.22; // how far the sides stay out of the middle: the waist
+    return `M${cx} ${cy - ry}Q${cx + k} ${cy - k} ${cx + rx} ${cy}Q${cx + k} ${cy + k} ${cx} ${cy + ry}Q${cx - k} ${cy + k} ${cx - rx} ${cy}Q${cx - k} ${cy - k} ${cx} ${cy - ry}Z`;
+};
+/* A rule with a star in the middle of it, from x1 to x2 at height y. */
+const starRule = (x1, x2, y, rx, ry) => {
+    const c = (x1 + x2) / 2, gap = rx + 6;
+    return { line: `M${x1} ${y}H${c - gap}M${c + gap} ${y}H${x2}`, star: star(c, y, rx, ry) };
+};
+const SIDES = [58, 966];                                              // the side rules' x
+const DOTS = [85, 100, 115, 130, 1149, 1162, 1175, 1390, 1407, 1424]; // their dots
+const sideRule = (x) => `M${x} 150V340M${x} 1190V1377`;               // and their two lines
+const UNDER_NUMERAL = starRule(439, 585, 121, 9, 11);
+const UNDER_NAME = starRule(345, 679, 1202, 10, 12);
+
+/* Words as a card sets them: curled quotes and apostrophes. */
+const set = (s) => s.replace(/"([^"]*)"/g, '\u201C$1\u201D').replace(/'/g, '\u2019');
+
+/* The frame alone: the border, the corner stars, the side rules. The back of a card wears it too. */
+function CardFrame({ children }) {
+    return (
+        <svg aria-hidden="true" viewBox="0 0 1024 1536" className="pointer-events-none absolute inset-0 h-full w-full" fill="currentColor">
+            <rect x="20.5" y="15.5" width="980" height="1486" rx="40" fill="none" stroke="currentColor" strokeWidth="7" />
+            {SIDES.map((x) => (
+                <g key={x}>
+                    <path d={star(x, 48, 13, 15) + star(x, 1470, 13, 15)} />
+                    {DOTS.map((y) => <circle key={y} cx={x} cy={y} r="2.4" />)}
+                    <path d={sideRule(x)} fill="none" stroke="currentColor" strokeWidth="2" />
+                </g>
+            ))}
+            {children}
+        </svg>
+    );
+}
+
 /*
- * A card you haven't earned, as a tease: the real art, pixelated down to a
+ * A card you haven't earned, as a tease: its picture, pixelated down to a
  * handful of blocks and dimmed under grain, so you can see there is a card
- * there without seeing the card. Drawn on a canvas at ~20 blocks across and
- * scaled up with smoothing off — CSS alone can't pixelate, and the SVG filter
+ * there without seeing the card. Drawn on a canvas at 20 blocks across and
+ * scaled up with smoothing off: CSS alone can't pixelate, and the SVG filter
  * route is patchy on Safari, which is where this app mostly lives.
  */
-function PixelArt({ src, alt, className = '' }) {
+function PixelArt({ src }) {
     const ref = useRef(null);
     useEffect(() => {
         const canvas = ref.current;
@@ -32,7 +80,7 @@ function PixelArt({ src, alt, className = '' }) {
         const img = new Image();
         img.decoding = 'async';
         img.onload = () => {
-            const cols = 20, rows = Math.round(cols * (img.naturalHeight / img.naturalWidth)) || 30;
+            const cols = 20, rows = Math.round(cols * (img.naturalHeight / img.naturalWidth)) || 22;
             canvas.width = cols; canvas.height = rows;
             const ctx = canvas.getContext('2d');
             ctx.imageSmoothingEnabled = false;
@@ -41,45 +89,38 @@ function PixelArt({ src, alt, className = '' }) {
         img.src = src;
         return () => { img.onload = null; };
     }, [src]);
-    return (
-        <div className={`relative aspect-[2/3] w-full overflow-hidden border border-surfaceLight/60 bg-background ${className}`} role="img" aria-label={alt}>
-            <canvas ref={ref} aria-hidden="true" className="block h-full w-full" style={{ imageRendering: 'pixelated', filter: 'grayscale(0.55) brightness(0.5) contrast(1.1)' }} />
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-30 mix-blend-overlay" style={{ backgroundImage: GRAIN, backgroundSize: '160px 160px' }} />
-        </div>
-    );
+    return <canvas ref={ref} aria-hidden="true" className="arcana-art" style={{ imageRendering: 'pixelated', filter: 'grayscale(0.55) brightness(0.5) contrast(1.1)' }} />;
 }
 
+/*
+ * The card. Locked, it keeps its shape but gives little away: frame, numeral
+ * and name gone grey, the picture a pixelated tease, the reading withheld;
+ * how it is earned stays, since that is what there is to play for.
+ */
 export function ArcanaCard({ card, locked = false, className = '' }) {
-    if (card.art) {
-        if (locked) return <PixelArt src={card.art} alt={`${card.name}, not yet earned`} className={className} />;
-        return (
-            <img
-                src={card.art}
-                alt={`${card.name}. ${card.reading}`}
-                className={`block w-full h-auto ${className}`}
-                draggable="false"
-            />
-        );
-    }
-    // No art yet: the placeholder frame. Locked, it keeps its shape but gives
-    // nothing away — numeral and name muted, the reading withheld. Its type is
-    // sized from the card's own width (cqw: the frame is a container, index.css),
-    // so it holds together wherever it is shown: 380px wide on a desk, 256px on
-    // a phone, 210px looking out of the share sheet. The sizes are the 380px ones,
-    // as shares of the frame's inner width (330px there), which is what a cqw measures.
-    // (The frame's own padding is a percentage: a container cannot measure itself.)
+    const name = set(card.name).toUpperCase();
+    // The name is tracked out to a width, the way the cards were lettered: about 44 of the grid's 1024 a
+    // letter, and never past 750, so a long name closes up (and the longest are set a size down).
+    const long = name.length > 20;
     return (
-        <div className={`arcana-frame aspect-[2/3] w-full flex flex-col items-center justify-between text-center px-[6.3%] py-[8.4%] ${locked ? 'opacity-60' : ''} ${className}`} role="img" aria-label={locked ? `${card.name}, not yet earned` : `${card.name}. ${card.reading}`}>
-            <div className={`font-heading text-[length:11.36cqw] leading-none ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.numeral}</div>
-            <div className="flex flex-col items-center">
-                <div className="font-heading text-[length:45.4cqw] leading-none outline-text select-none" aria-hidden="true">{locked ? '?' : card.glyph}</div>
+        <div className={`arcana-card ${locked ? 'is-locked' : ''} ${className}`} role="img" aria-label={locked ? `${card.name}, not yet earned` : `${card.name}. ${card.reading}`}>
+            {card.art && (locked
+                ? <PixelArt src={card.art} />
+                : <img src={card.art} alt="" className="arcana-art" draggable="false" />)}
+            <CardFrame>
+                <text x="512" y="93" textAnchor="middle" fontSize="78">{card.numeral}</text>
+                <path d={UNDER_NUMERAL.line} fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d={UNDER_NUMERAL.star} />
+                <text x="512" y="1150" textAnchor="middle" fontSize={long ? 50 : 55} textLength={Math.min(750, 44.5 * name.length - 11)} lengthAdjust="spacing">{name}</text>
+                <path d={UNDER_NAME.line} fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d={UNDER_NAME.star} />
+            </CardFrame>
+            <div className="arcana-foot">
+                {!locked && <p className="arcana-reading">{card.lines.map((line) => <span key={line} className="block">{set(line)}</span>)}</p>}
+                <span className="arcana-rule" />
+                <p className="arcana-earn">{set(card.earn)}</p>
             </div>
-            <div>
-                <div className={`font-heading text-[length:9.47cqw] leading-tight ${locked ? 'text-textSecondary' : 'text-accent'}`}>{card.name}</div>
-                <div className="mx-auto my-[2.4cqw] h-px w-[12.1cqw] bg-accent/70" />
-                {!locked && <div className="font-heading text-[length:max(12.5px,5.68cqw)] leading-snug text-textPrimary">{card.reading}</div>}
-                <div className="mt-[3.6cqw] font-data text-[length:max(9px,3.33cqw)] leading-normal tracking-[0.2em] uppercase text-accent">{card.earn}</div>
-            </div>
+            <div aria-hidden="true" className="arcana-grain" style={{ backgroundImage: GRAIN }} />
         </div>
     );
 }
@@ -222,11 +263,12 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], actions = n
     );
 }
 
-/* The back of a card: the frame, a lattice, and the eye from the gate, open and looking. A tap turns it
-   over, and the one line under the eye says so. */
+/* The back of a card: the frame the face wears, a lattice, and the eye from the gate, open and looking. A tap
+   turns it over, and the one line under the eye says so. */
 function CardBack({ onTurn }) {
     return (
-        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-frame arcana-back relative flex aspect-[2/3] w-full items-center justify-center px-4 py-6 text-center sm:px-6 sm:py-8">
+        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-card arcana-back flex items-center justify-center text-center">
+            <CardFrame />
             <GateEye />
             <div className="absolute inset-x-0 bottom-[7%] font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Turn it over</div>
         </button>

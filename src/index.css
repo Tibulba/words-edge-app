@@ -19,14 +19,29 @@
 /* Outlined headline word: solid fill elsewhere, hollow stroke here */
 .outline-text { color: transparent; -webkit-text-stroke: 1.5px #6f6f6f; }
 
-/* A placeholder arcana card, in the frame the illustrated ones use. The frame is a container: what is
-   set inside it is sized from the card's own width (ArcanaCard.jsx), so the card scales as one piece. */
-.arcana-frame { container-type: inline-size; position: relative; background: #000000; border: 1px solid #D43C1D; box-shadow: inset 0 0 0 6px #000000, inset 0 0 0 7px rgba(212, 60, 29, 0.35); }
-.arcana-frame::before, .arcana-frame::after { content: '✦'; position: absolute; color: #D43C1D; font-size: 12px; line-height: 1; }
-.arcana-frame::before { top: 6px; left: 8px; }
-.arcana-frame::after { bottom: 6px; right: 8px; }
-/* The back of a card: the frame with a lattice over it (ArcanaCard.jsx, CardBack) */
-.arcana-back { background-image: repeating-linear-gradient(45deg, rgba(212, 60, 29, 0.14) 0 1px, transparent 1px 11px), repeating-linear-gradient(-45deg, rgba(212, 60, 29, 0.14) 0 1px, transparent 1px 11px); }
+/* An arcana card, set in code (ArcanaCard.jsx): two wide to three tall, black, lettered in the cards' own red
+   and their own serif. The card is a container: what is set inside it is sized from the card's own width
+   (cqw), so it scales as one piece. Its SVG is drawn on a 1024 x 1536 grid; the measures below are that
+   grid's, as shares of the width (1cqw is 10.24 of them). */
+.arcana-card { --ink: #DE231C; container-type: inline-size; position: relative; isolation: isolate; display: block; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; background: #000000; color: var(--ink); font-family: 'Cormorant Garamond', 'Cormorant', 'EB Garamond', Garamond, 'Times New Roman', serif; font-variant-numeric: lining-nums; }
+.arcana-card.is-locked { --ink: #5c5c5c; }
+.arcana-card text { font-weight: 700; }
+/* the picture: from the top left corner, the card's full width */
+.arcana-art { position: absolute; left: 0; top: 0; display: block; width: 100%; height: auto; }
+canvas.arcana-art { aspect-ratio: 1024 / 1136; }
+/* the foot: reading, short rule, earn line, centred in the room under the name's divider */
+.arcana-foot { position: absolute; left: 10%; right: 10%; top: 79.5%; bottom: 6.8%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.arcana-reading { font-style: italic; font-weight: 600; font-size: 4.6cqw; line-height: 0.9; }
+.arcana-rule { flex: none; width: 14.3cqw; height: max(1px, 0.2cqw); margin: 2.5cqw 0 2.8cqw; background: currentColor; }
+.arcana-earn { max-width: 70cqw; padding-left: 0.24em; font-weight: 700; font-size: 2.3cqw; line-height: 1.35; letter-spacing: 0.24em; text-transform: uppercase; text-wrap: balance; }
+/* on a phone the card is 256px wide and its smallest line would be under 6px: hold it there (a smaller card
+   still, the share sheet's, scales as one piece) */
+@container (min-width: 240px) { .arcana-earn { font-size: max(6.5px, 2.3cqw); } }
+.arcana-card.is-locked .arcana-earn { color: #DE231C; }
+/* a breath of grain inside the frame, as the drawn cards had */
+.arcana-grain { position: absolute; inset: 0.9% 1.8% 2.1%; border-radius: 4cqw; pointer-events: none; background-size: 160px 160px; mix-blend-mode: screen; opacity: 0.07; filter: grayscale(1); }
+/* The back of a card: the same frame with a lattice inside it (ArcanaCard.jsx, CardBack) */
+.arcana-back::before { content: ''; position: absolute; z-index: -1; inset: 0.9% 1.8% 2.1%; border-radius: 4cqw; background-image: repeating-linear-gradient(45deg, rgba(222, 35, 28, 0.14) 0 1px, transparent 1px 11px), repeating-linear-gradient(-45deg, rgba(222, 35, 28, 0.14) 0 1px, transparent 1px 11px); }
 /* A card turned over by hand: back and face on the two sides of one turn. The face sits in the flow and gives the
    height; the back lies over it. `is-up` turns the whole thing half round, so the face comes to the front. */
 .arcana-flip { perspective: 1400px; }

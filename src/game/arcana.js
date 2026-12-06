@@ -7,40 +7,46 @@
  * matters is the peak score, not the final one. Every trigger below reads
  * from the stats WordsEdge gathers as it goes.
  *
- * Illustrated cards carry `art` (and `crop`, where the social image's band
- * should start lower than the default to catch the picture's focal point);
- * the rest render as placeholders (the frame
- * and type live, a glyph where the picture goes) until their art exists.
- * Drop a file at public/assets/arcana/<id>.webp and set `art` here.
+ * The card itself is set in code (components/ArcanaCard.jsx): one frame, one
+ * layout, the words below. A card's own part is its picture, `art`: the
+ * illustration alone, cut by scripts/arcana-art.py out of the card as it was
+ * first drawn (scripts/arcana). A card with no `art` is the same card with
+ * nothing in the middle. (`crop` is for the social image: where its band
+ * should start, when lower than the default catches the picture better.)
+ *
+ * A `|` in a reading is where the card turns the line. Everything else gets
+ * the reading without it; the card gets `lines`.
  */
 import { asset } from '../lib/base';
 
 export const ARCANA = [
-    // Numerals follow the art, which has them baked in (so they are not a
+    // Numerals are the ones the cards were drawn with (so they are not a
     // clean sequence, and The Hierophant shares V with The Hyphenated Man).
-    // The Devil's Dictionary art carries the "three or more" line, so that
-    // trigger is the Dictionary's and the first override is the Advocate's.
-    { id: 'fools-cap', numeral: '0', name: "The Fool's Cap", reading: 'Every word you know was on a blank page once.', earn: 'Your first run', art: '/assets/arcana/fools-cap.webp' },
-    { id: 'wordsmith', numeral: 'I', name: 'The Wordsmith', reading: 'Faster than the thought behind it.', earn: 'A card cleared in under 3 seconds', art: '/assets/arcana/the-wordsmith.webp' },
+    { id: 'fools-cap', numeral: '0', name: "The Fool's Cap", reading: 'Every word you know | was on a blank page once.', earn: 'Your first run', art: '/assets/arcana/fools-cap.webp' },
+    { id: 'wordsmith', numeral: 'I', name: 'The Wordsmith', reading: 'Faster than the thought | behind it.', earn: 'A card cleared in under 3 seconds', art: '/assets/arcana/the-wordsmith.webp' },
     { id: 'which', numeral: 'II', name: 'The Which', reading: 'Knew which. Every time.', earn: 'No hints all run', art: '/assets/arcana/the-which.webp' },
-    { id: 'wheel', numeral: 'III', name: 'The Wheel of Phrase', reading: 'Another way to say it. And another. And another.', earn: 'Reached the 25× multiplier', art: '/assets/arcana/the-wheel-of-phrase.webp' },
-    { id: 'strength', numeral: 'IV', name: 'Strength of Character', reading: 'The value kept bleeding. You kept writing.', earn: '15 or more cards cleared', art: '/assets/arcana/strength-of-character.webp' },
-    { id: 'hyphenated', numeral: 'V', name: 'The Hyphenated Man', reading: 'Struck through, moved on. The page held.', earn: '3 or more skips, still finished above 100', art: '/assets/arcana/the-hyphenated-man.webp' },
+    { id: 'wheel', numeral: 'III', name: 'The Wheel of Phrase', reading: 'Another way to say it. | And another. And another.', earn: 'Reached the 25× multiplier', art: '/assets/arcana/the-wheel-of-phrase.webp' },
+    { id: 'strength', numeral: 'IV', name: 'Strength of Character', reading: 'The value kept bleeding. | You kept writing.', earn: '15 or more cards cleared', art: '/assets/arcana/strength-of-character.webp' },
+    { id: 'hyphenated', numeral: 'V', name: 'The Hyphenated Man', reading: 'Struck through, moved on. | The page held.', earn: '3 or more skips, still finished above 100', art: '/assets/arcana/the-hyphenated-man.webp' },
     { id: 'towel', numeral: 'VI', name: 'The Towel', reading: 'One letter. The whole line.', earn: 'Out on a single 25× card', art: '/assets/arcana/the-towel.webp', crop: 0.18 },
-    { id: 'deadline', numeral: 'VII', name: 'Deadline', reading: 'The full stop. Start another sentence.', earn: 'Score hit exactly 0', art: '/assets/arcana/deadline.webp', crop: 0.27 },
-    { id: 'advocate', numeral: 'VIII', name: "The Devil's Advocate", reading: 'Every word means what you say it means.', earn: 'Your first "I don\'t care, I\'m right"', art: '/assets/arcana/the-devils-advocate.webp' },
+    { id: 'deadline', numeral: 'VII', name: 'Deadline', reading: 'The full stop. | Start another sentence.', earn: 'Score hit exactly 0', art: '/assets/arcana/deadline.webp', crop: 0.27 },
+    { id: 'advocate', numeral: 'VIII', name: "The Devil's Advocate", reading: 'Every word means | what you say it means.', earn: 'Your first "I don\'t care, I\'m right"', art: '/assets/arcana/the-devils-advocate.webp' },
     { id: 'asterisk', numeral: 'XVII', name: 'The Asterisk', reading: 'Dog-ear this page.', earn: 'A new personal best', art: '/assets/arcana/the-asterisk.webp', crop: 0.2 },
-    { id: 'pun', numeral: 'X', name: 'The Pun', reading: 'The first letter gets the gold.', earn: 'A peak score over 1,000', art: '/assets/arcana/the-pun.webp' },
-    { id: 'last-word', numeral: 'XI', name: 'The Last Word', reading: 'Nothing to add.', earn: 'A peak score over 5,000', art: '/assets/arcana/the-last-word.webp' },
-    { id: 'hierophant', numeral: 'V', name: 'The Hierophant', reading: 'Three rules. One word. Ordained.', earn: 'Cleared a card carrying three letter rules at once', art: '/assets/arcana/the-hierophant.webp' },
-    { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you eventually.', earn: 'Solved at the last possible second', art: '/assets/arcana/the-hanged-word.webp' },
+    { id: 'pun', numeral: 'X', name: 'The Pun', reading: 'The first letter | gets the gold.', earn: 'A peak score over 1,000', art: '/assets/arcana/the-pun.webp' },
+    { id: 'last-word', numeral: 'XI', name: 'The Last Word', reading: 'Nothing | to add.', earn: 'A peak score over 5,000', art: '/assets/arcana/the-last-word.webp' },
+    { id: 'hierophant', numeral: 'V', name: 'The Hierophant', reading: 'Three rules. One word. | Ordained.', earn: 'Cleared a card carrying three letter rules at once', art: '/assets/arcana/the-hierophant.webp' },
+    { id: 'hanged-word', numeral: 'XIII', name: 'The Hanged Word', reading: 'It came to you | eventually.', earn: 'Solved at the last possible second', art: '/assets/arcana/the-hanged-word.webp' },
     { id: 'dictionary', numeral: 'IX', name: "The Devil's Dictionary", reading: 'Not in the dictionary. Yet.', earn: '"I\'m right" used 3 or more times', art: '/assets/arcana/the-devils-dictionary.webp' },
     // The two that stand apart from the run itself: the whole deck held, and the top of the board.
-    { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, face up.', earn: 'Every other card, held', art: '/assets/arcana/the-collector.webp' },
-    { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word stands higher.', earn: 'The top of the all-time board', art: '/assets/arcana/one-above-all.webp' },
+    { id: 'collector', numeral: 'XXI', name: 'The Collector', reading: 'The whole deck, | face up.', earn: 'Every other card, held', art: '/assets/arcana/the-collector.webp' },
+    { id: 'one-above-all', numeral: 'XIX', name: 'One Above All', reading: 'No word | stands higher.', earn: 'The top of the all-time board', art: '/assets/arcana/one-above-all.webp' },
 ];
 // (the pictures live in public/assets/arcana; `asset` puts them under the app's base path)
-for (const card of ARCANA) if (card.art) card.art = asset(card.art);
+for (const card of ARCANA) {
+    if (card.art) card.art = asset(card.art);
+    card.lines = card.reading.split(' | ');
+    card.reading = card.lines.join(' ');
+}
 // Cards earned apart from how a run went: The Collector needs every card but these two; One Above All comes from the board.
 const APART = new Set(['collector', 'one-above-all']);
 

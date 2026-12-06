@@ -496,11 +496,10 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
     const pointer = useRef(null);     // over the ball, in game pixels
     const art = useRef(null);
 
-    // The card's ILLUSTRATION, cropped out of the card and downsampled once to
-    // something the sphere can hold. The cards share a layout - numeral at the
-    // top, title and reading in the lower third, a frame round it all - and the
-    // artwork sits in the band between; the glass shows that band alone, big,
-    // with no type or frame in it.
+    // The card's ILLUSTRATION, downsampled once to something the sphere can
+    // hold. card.art is the picture alone, lying where it lay on the card (the
+    // card's top 1136 rows, see scripts/arcana-art.py); the glass shows the
+    // band of it between the numeral and the name, big.
     useEffect(() => {
         art.current = null;
         if (!card?.art) return undefined;
@@ -508,7 +507,7 @@ export default function CrystalBall({ card = null, className = '', floorRef = nu
         img.decoding = 'async';
         img.onload = () => {
             const nw = img.naturalWidth, nh = img.naturalHeight;
-            const sx = nw * 0.06, sw = nw * 0.88, sy = nh * 0.13, sh = nh * 0.57;
+            const sx = nw * 0.06, sw = nw * 0.88, sy = nh * 0.176, sh = nh * 0.77;
             const w = 80, h = Math.round(w * (sh / sw)) || 78;
             const c = document.createElement('canvas');
             c.width = w; c.height = h;
