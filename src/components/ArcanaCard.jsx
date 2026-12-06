@@ -257,7 +257,7 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], actions = n
                 <button type="button" onClick={() => step(-1)} aria-label="Previous card" className={`${tri} -left-9 sm:-left-12`}><PixelTri dir="left" /></button>
                 <button type="button" onClick={() => step(1)} aria-label="Next card" className={`${tri} -right-9 sm:-right-12`}><PixelTri dir="right" /></button>
             </div>
-            {!faceDown && onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} className="mt-6" />}
+            {onWear && <WearLook card={shown} got={got} worn={worn} onWear={onWear} blank={faceDown} className="mt-6" />}
             {actions && actions(got && !faceDown ? shown : null)}
         </div>
     );
@@ -281,15 +281,18 @@ function CardBack({ onTurn }) {
  * at a time; taking it off goes back to the plain mason. A card not yet held
  * shows its look in shadow: something to play for. `onWear(id)` wears the
  * card's look, `onWear(null)` takes it off.
+ *
+ * The row is one height whatever is in it, and it is there with nothing in it too (a card with no look, or
+ * `blank`: a card still face down), so the card over it sits in the same place for every card.
  */
-export function WearLook({ card, got, worn, onWear, className = '' }) {
+export function WearLook({ card, got, worn, onWear, blank = false, className = '' }) {
     const ref = useRef(null);
-    const has = LOOKS.some((l) => l.card === card.id);
+    const has = !blank && LOOKS.some((l) => l.card === card.id);
     useEffect(() => { if (has && ref.current) paintThumb(ref.current, card.id); }, [card.id, has]);
-    if (!has) return null;
+    if (!has) return <div aria-hidden="true" className={`h-[52px] ${className}`} />;
     const on = worn === card.id;
     return (
-        <div className={`flex items-center justify-center gap-4 ${className}`}>
+        <div className={`flex h-[52px] items-center justify-center gap-4 ${className}`}>
             <canvas
                 ref={ref}
                 aria-hidden="true"

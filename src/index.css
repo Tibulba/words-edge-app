@@ -177,3 +177,6 @@ canvas.arcana-art { aspect-ratio: 1024 / 1136; }
 }
 @keyframes arcana-shine { 0%, 50% { transform: translateX(-70%); } 85%, 100% { transform: translateX(70%); } }
 @media (prefers-reduced-motion: reduce) { .arcana-new::after { display: none; } }
+
+/* The host's "Edit with Lovable" badge: hidden here until lib/hostBadge.js takes it out of the page. */
+#lovable-badge, [id^="lovable-badge"] { display: none !important; }
