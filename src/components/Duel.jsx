@@ -26,6 +26,7 @@ import { home } from '../lib/base';
  * renders the host's view of the match and sends inputs. One set of screens.
  */
 const BOT = { id: 'bot', name: 'The computer' };
+const DIAL_MS = 8000;                 // how long a room is waited for before the menu says it cannot be reached
 const BOT_ANSWERS = 0.7;              // how often the computer finds a word before the card is thrown
 const BOT_DELAY = [3000, 9000];       // and how long it takes when it does
 const BOT_DELAY_SLOW = [9000, 15000]; // in the first rounds, while the player finds their feet
@@ -176,6 +177,8 @@ export default function Duel({ onExit }) {
     const [now, setNow] = useState(() => performance.now());
     const match = useRef(null);                 // the engine, on the host only
     const room = useRef(null);
+    const [connecting, setConnecting] = useState(false);   // a room asked for, not yet up
+    const dial = useRef(null);                  // how long that is waited for
     const foeShields = useRef(null);            // a joiner's shields, received by the host
     const foeInfo = useRef(null);
     const clockOffset = useRef(0);              // joiner: host clock minus ours
@@ -278,15 +281,38 @@ export default function Duel({ onExit }) {
     }, [kind, apply, stage]);
     const onMessageRef = useRef(onMessage); onMessageRef.current = onMessage;
 
+    // Leave the room, or stop asking for one: back to a duel with nobody on the other end.
+    const hangUp = (why = '') => {
+        clearTimeout(dial.current);
+        room.current?.close(); room.current = null;
+        setConnecting(false); setKind('bot'); setCode(''); setPeers([]); setNote(why);
+    };
+    // A room is only a room once its channel is up. Until then there is no code to read out and no
+    // shields to place; if it cannot be reached (DIAL_MS at most), the menu says so and stays.
     const openAs = (asKind) => {
         const c = asKind === 'host' ? roomCode() : joinCode.trim().toUpperCase();
         if (asKind === 'join' && c.length !== 5) { setNote('A room code is five letters'); return; }
-        setKind(asKind); setCode(c);
-        room.current = openRoom(c, { me, onMessage: (m) => onMessageRef.current(m), onPresence: setPeers });
-        if (!room.current) { setNote('Online play needs the cloud switched on in this build'); return; }
-        setStage('place');
+        let up = false, down = false;
+        const fail = () => { if (up || down) return; down = true; hangUp('Online play is unavailable'); };
+        const opened = openRoom(c, {
+            me,
+            onMessage: (m) => onMessageRef.current(m),
+            onPresence: setPeers,
+            onStatus: (ok) => {
+                if (!ok) { fail(); return; }   // (a drop once the match is on is not this screen's to report)
+                if (up || down) return;
+                up = true;
+                clearTimeout(dial.current);
+                setConnecting(false); setKind(asKind); setCode(c); setStage('place');
+            },
+        });
+        if (!opened) { setNote('Online play needs the cloud switched on in this build'); return; }
+        if (down) { opened.close(); return; }
+        room.current = opened;
+        setNote(''); setConnecting(true);
+        dial.current = setTimeout(fail, DIAL_MS);
     };
-    useEffect(() => () => { room.current?.close(); }, []);
+    useEffect(() => () => { clearTimeout(dial.current); room.current?.close(); }, []);
 
     // host: once both have placed, start
     useEffect(() => {
@@ -366,14 +392,14 @@ export default function Duel({ onExit }) {
             <div className="pt-1">
                 {band}
                 <div className="mt-2 flex flex-col gap-3">
-                    <button type="button" onClick={() => { setKind('bot'); setStage('place'); }} className="pixel-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
-                    <button type="button" onClick={() => openAs('host')} disabled={!hasCloud} className="pixel-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
+                    <button type="button" onClick={() => { hangUp(); setStage('place'); }} className="pixel-btn is-primary w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">VS comp</button>
+                    <button type="button" onClick={() => openAs('host')} disabled={!hasCloud || connecting} className="pixel-btn w-full px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Host a room</button>
                     <div className="flex gap-2">
                         <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={5} disabled={!hasCloud} aria-label="Room code" className="min-w-0 flex-1 border border-surfaceLight bg-transparent px-4 font-data text-[14px] uppercase tracking-[0.3em] outline-none focus:border-accent/60 placeholder:text-textSecondary/40 disabled:opacity-40" />
-                        <button type="button" onClick={() => openAs('join')} disabled={!hasCloud} className="pixel-btn px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Join</button>
+                        <button type="button" onClick={() => openAs('join')} disabled={!hasCloud || connecting} className="pixel-btn px-6 py-5 font-data text-[14px] uppercase tracking-[0.12em]">Join</button>
                     </div>
                     {!hasCloud && <p className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">Online play needs the cloud switched on in this build</p>}
-                    {note && <p className="font-data text-[11px] uppercase tracking-[0.15em] text-accent">{note}</p>}
+                    {(connecting || note) && <p aria-live="polite" className="font-data text-[11px] uppercase tracking-[0.15em] text-accent">{connecting ? 'Connecting' : note}</p>}
                 </div>
             </div>
         );
