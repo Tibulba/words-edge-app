@@ -40,7 +40,9 @@ canvas.arcana-art { aspect-ratio: 1024 / 1136; }
 .arcana-card.is-locked .arcana-earn { color: #DE231C; }
 /* a breath of grain inside the frame, as the drawn cards had */
 .arcana-grain { position: absolute; inset: 0.9% 1.8% 2.1%; border-radius: 4cqw; pointer-events: none; background-size: 160px 160px; mix-blend-mode: screen; opacity: 0.07; filter: grayscale(1); }
-/* The back of a card: the same frame with a lattice inside it (ArcanaCard.jsx, CardBack) */
+/* The back of a card: the same frame with a lattice inside it (ArcanaCard.jsx, CardBack), and the eye in the
+   middle. The centring is set here: .arcana-card's own `display: block` outranks a utility class on the element. */
+.arcana-back { display: flex; align-items: center; justify-content: center; }
 .arcana-back::before { content: ''; position: absolute; z-index: -1; inset: 0.9% 1.8% 2.1%; border-radius: 4cqw; background-image: repeating-linear-gradient(45deg, rgba(222, 35, 28, 0.14) 0 1px, transparent 1px 11px), repeating-linear-gradient(-45deg, rgba(222, 35, 28, 0.14) 0 1px, transparent 1px 11px); }
 /* A card turned over by hand: back and face on the two sides of one turn. The face sits in the flow and gives the
    height; the back lies over it. `is-up` turns the whole thing half round, so the face comes to the front. */

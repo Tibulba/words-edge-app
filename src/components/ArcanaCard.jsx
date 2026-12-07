@@ -267,10 +267,10 @@ export function ArcanaStage({ owned, stage, setStage, unlocked = [], actions = n
    turns it over, and the one line under the eye says so. */
 function CardBack({ onTurn }) {
     return (
-        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-card arcana-back flex items-center justify-center text-center">
+        <button type="button" onClick={onTurn} aria-label="A card, face down. Turn it over" className="arcana-card arcana-back text-center">
             <CardFrame />
             <GateEye />
-            <div className="absolute inset-x-0 bottom-[7%] font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Turn it over</div>
+            <div className="absolute inset-x-0 bottom-[7%] pl-[0.2em] font-data text-[11px] uppercase tracking-[0.2em] text-textSecondary">Turn it over</div>
         </button>
     );
 }
