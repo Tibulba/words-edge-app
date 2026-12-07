@@ -11,6 +11,7 @@ import { Rules } from './Rules';
 import SubmitArrow from './SubmitArrow';
 import { checkWord, reviveCard } from '../game/engine';
 import { home } from '../lib/base';
+import { autoEnterOn } from '../lib/flags';
 
 /*
  * The duel, on screen. Pick an opponent (the computer, or a person by room
@@ -343,10 +344,11 @@ export default function Duel({ onExit }) {
         if (isHost) apply((m) => answer(m, me.id, word, performance.now()));
         else room.current?.send({ t: 'answer', id: me.id, word });
     };
-    // A right word enters itself, as in the solo game: right as it stands, or it waits to be sent. The
-    // host has the card; a joiner's came over the wire without its checks, so they are put back first.
+    // A right word enters itself, as in the solo game and under the same setting: right as it stands, or it
+    // waits to be sent. The host has the card; a joiner's came over the wire without its checks, so they are put back first.
+    const [autoEnter] = useState(autoEnterOn);
     useEffect(() => {
-        if (stage !== 'match' || view?.phase !== 'answer' || !entry.trim()) return;
+        if (!autoEnter || stage !== 'match' || view?.phase !== 'answer' || !entry.trim()) return;
         const card = isHost ? match.current?.card : reviveCard(view.card);
         if (card && checkWord(card, entry, { exact: true })?.ok) submit();
     }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps

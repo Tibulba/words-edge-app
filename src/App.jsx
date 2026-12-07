@@ -17,7 +17,7 @@ import Sage, { isSageAdmin } from './screens/Sage';
 import { loadLexicon } from './game/lexicon';
 import { loadRhymes } from './game/rhyme';
 import { syncSage } from './game/sage';
-import { towerOn, builderLook, setBuilderLook } from './lib/flags';
+import { towerOn, builderLook, setBuilderLook, autoEnterOn, setAutoEnter } from './lib/flags';
 import { hasCloud, submitBest, submitDaily, myRank, nameOf, topScores } from './lib/supabase';
 import { todayNumber, dailyResult, dailyDone, dailyOpen, DAILY_AFTER } from './game/daily';
 import DailyScreen from './screens/Daily';
@@ -68,6 +68,7 @@ export default function App() {
     const screenRef = useRef(screen);
     const go = (s) => { setScreen(s); if (s !== 'home') window.history.pushState({ s }, ''); };
     const [sound, setSound] = useState(soundOn);
+    const [autoEnter, setAuto] = useState(autoEnterOn); // a right word enters itself: the player's choice, off to start
     useEffect(() => {
         const onPop = () => setScreen('home');
         const onKey = (e) => { if (e.key === 'Escape') setHow(false); };
@@ -205,6 +206,9 @@ export default function App() {
                 <button type="button" onClick={() => go('about')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">About</button>
                 <button type="button" onClick={() => { const on = !sound; setSound(on); setSoundOn(on); if (on) playFor(screen); else { stopMusic(); stopScore(); } }} aria-pressed={sound} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
                     Sound {sound ? 'on' : 'off'}
+                </button>
+                <button type="button" onClick={() => { const on = !autoEnter; setAuto(on); setAutoEnter(on); }} aria-pressed={autoEnter} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary hover:text-accent">
+                    Auto enter {autoEnter ? 'on' : 'off'}
                 </button>
                 {isSageAdmin(user) && (
                     <button type="button" onClick={() => go('sage')} className="font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">S.A.G.E.</button>

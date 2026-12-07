@@ -40,3 +40,12 @@ export function builderLook() {
 export function setBuilderLook(id) {
     try { if (id && id !== 'mason') localStorage.setItem(LOOK, id); else localStorage.removeItem(LOOK); } catch { /* private mode: this visit only */ }
 }
+
+/*
+ * A right word enters itself, with nothing pressed: off unless the player turns it on (the home screen,
+ * under Sound). Left on for everyone it was too quick - a word is often right before it is finished.
+ * Kept on this device.
+ */
+const AUTO = 'we:auto-enter';
+export const autoEnterOn = () => { try { return localStorage.getItem(AUTO) === 'on'; } catch { return false; } };
+export const setAutoEnter = (on) => { try { if (on) localStorage.setItem(AUTO, 'on'); else localStorage.removeItem(AUTO); } catch { /* private mode: it stays off */ } };

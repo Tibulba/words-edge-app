@@ -12,7 +12,7 @@ import SubmitArrow from './SubmitArrow';
 import { stand, STANDS_PER_RUN } from '../game/sage';
 import { setIntensity, dipScore, holdScore } from '../lib/score';
 import { play } from '../lib/sfx';
-import { towerOn, builderLook, setBuilderLook } from '../lib/flags';
+import { towerOn, builderLook, setBuilderLook, autoEnterOn } from '../lib/flags';
 import TowerStage from '../tower/TowerStage';
 import { useCountUp, Tally, calm } from '../tower/countUp';
 import { seedFor, startDaily, finishDaily, TRAIL_CLEARED, TRAIL_SKIPPED } from '../game/daily';
@@ -410,14 +410,15 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         }
     };
 
-    // A right word enters itself: nothing to press, for a player who does not think of Return. Only a
-    // word that is right as it stands (exact): a near miss still has to be sent, by Return or the arrow.
+    // A right word enters itself: nothing to press. A setting, off unless the player turned it on (lib/flags).
+    // Only a word that is right as it stands (exact): a near miss still has to be sent, by Return or the arrow.
     // A word can be right before the player has finished it (pea, on the way to peach; carrot, on the
     // way to carrots). It is taken where it stands, and for a beat after that the line is deaf: the rest
     // of the word is still coming off the player's fingers, and it is not the start of the next answer.
+    const [autoEnter] = useState(autoEnterOn);
     const deafUntil = useRef(0);
     useEffect(() => {
-        if (phase !== 'playing' || paused || !card || !entry.trim()) return;
+        if (!autoEnter || phase !== 'playing' || paused || !card || !entry.trim()) return;
         const verdict = fools ? checkRhyme(card, entry) : checkWord(card, entry, { exact: true });
         if (verdict?.ok) { deafUntil.current = performance.now() + DEAF_MS; submit(); }
     }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
