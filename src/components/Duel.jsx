@@ -8,6 +8,8 @@ import { openRoom } from '../game/duelNet';
 import { GRID, CELLS, SHIELDS, CARD_MS, SHOT_MS, SLOW_ROUNDS, revealMs, newMatch, startRound, answer, shoot, tick, setActivity, setHover, botAim, randomShields, roomCode, viewFor } from '../game/duel';
 import { BrickCell, BrickShield } from './BrickArt';
 import { Rules } from './Rules';
+import SubmitArrow from './SubmitArrow';
+import { checkWord, reviveCard } from '../game/engine';
 import { home } from '../lib/base';
 
 /*
@@ -341,6 +343,13 @@ export default function Duel({ onExit }) {
         if (isHost) apply((m) => answer(m, me.id, word, performance.now()));
         else room.current?.send({ t: 'answer', id: me.id, word });
     };
+    // A right word enters itself, as in the solo game: right as it stands, or it waits to be sent. The
+    // host has the card; a joiner's came over the wire without its checks, so they are put back first.
+    useEffect(() => {
+        if (stage !== 'match' || view?.phase !== 'answer' || !entry.trim()) return;
+        const card = isHost ? match.current?.card : reviveCard(view.card);
+        if (card && checkWord(card, entry, { exact: true })?.ok) submit();
+    }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
     const hoverCell = (cell) => {
         if (!view || view.phase !== 'shot' || view.shooter !== me.id) return;
         if (isHost) apply((m) => setHover(m, me.id, cell));
@@ -538,16 +547,19 @@ export default function Duel({ onExit }) {
             <Rules card={card} className="mt-3" />
             {/* the line you write on is the clock: the round's time, red, draining to grey */}
             <div className={`mt-5 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                <input
-                    ref={inputRef}
-                    value={entry}
-                    onChange={(e) => typed(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && submit()}
-                    disabled={view.phase !== 'answer'}
-                    placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
-                    autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Your answer"
-                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 disabled:placeholder:text-accent"
-                />
+                <div className="relative">
+                    <input
+                        ref={inputRef}
+                        value={entry}
+                        onChange={(e) => typed(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && submit()}
+                        disabled={view.phase !== 'answer'}
+                        placeholder={view.phase === 'answer' ? 'Type a word' : view.lastVerdict?.ok && view.lastVerdict.round === view.round ? view.lastVerdict.word : ''}
+                        autoComplete="off" autoCorrect="off" spellCheck="false" enterKeyHint="go" aria-label="Your answer"
+                        className="w-full bg-transparent px-11 py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 disabled:placeholder:text-accent"
+                    />
+                    <SubmitArrow show={view.phase === 'answer' && !!entry.trim()} onSubmit={submit} />
+                </div>
                 <Bar phaseKey={`${view.round}:${view.phase}`} remainingMs={view.deadline - hostNow} totalMs={total} accent />
             </div>
             <p className="mt-2 h-5 text-center font-data text-[11px] uppercase tracking-[0.15em] text-textSecondary">

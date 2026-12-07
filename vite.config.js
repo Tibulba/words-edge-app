@@ -37,6 +37,15 @@ const shareCard = () => ({
     },
 });
 
+// The page's fallback is the copy the worker already keeps with the rest of the build (index.html, in
+// its precache), so what it serves offline always matches the scripts it holds: nothing is kept apart
+// for the page, and wherever the strategy would look in its own cache it is given that copy instead.
+// (Written into the worker as text: it can use nothing from this file.)
+const keptPage = {
+    cacheWillUpdate: async () => null,
+    cachedResponseWillBeUsed: async () => caches.match('index.html', { ignoreSearch: true }),
+};
+
 export default defineConfig({
     base,
     plugins: [
@@ -47,8 +56,19 @@ export default defineConfig({
             includeAssets: ['assets/arcana/*.webp', 'icons/*.png'],
             // The word books (the lexicon, the rhyme book) are fetched when first needed, not precached;
             // once fetched they are kept, so Fool's mode opens offline after its first visit.
+            // The page itself is asked of the network first, and the kept copy is for when there is no
+            // network, or none worth waiting for. Served from the copy first, a returning player never met
+            // the host at all: slayer.studio pins a visitor to the build they last loaded a page from, for
+            // a week, and moves the pin only on a page request - so the worker's own check for a new
+            // version was answered with the old one, and the game stayed a week behind its releases.
+            // (navigateFallback and directoryIndex off: both hand the page over from the copy, first.)
             workbox: {
-                runtimeCaching: [{ urlPattern: /\/words\/.*\.txt$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'word-books' } }],
+                navigateFallback: null,
+                directoryIndex: null,
+                runtimeCaching: [
+                    { urlPattern: ({ request }) => request.mode === 'navigate', handler: 'NetworkFirst', options: { cacheName: 'page', networkTimeoutSeconds: 4, plugins: [keptPage] } },
+                    { urlPattern: /\/words\/.*\.txt$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'word-books' } },
+                ],
             },
             manifest: {
                 name: TITLE,

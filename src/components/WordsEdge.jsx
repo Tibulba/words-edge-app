@@ -8,6 +8,7 @@ import { ArcanaStage, ArcanaCollection, ShareArcana } from './ArcanaCard';
 import { Back } from './Nav';
 import { TopBand } from './Frame';
 import Underline from './Underline';
+import SubmitArrow from './SubmitArrow';
 import { stand, STANDS_PER_RUN } from '../game/sage';
 import { setIntensity, dipScore, holdScore } from '../lib/score';
 import { play } from '../lib/sfx';
@@ -24,6 +25,7 @@ import { seedFor, startDaily, finishDaily, TRAIL_CLEARED, TRAIL_SKIPPED } from '
 
 const START_SCORE = 100;
 const SKIP_PENALTY = 20;
+const DEAF_MS = 700; // after a word that entered itself: how long the line ignores letters still arriving (no one reads a new card that fast)
 // WARMUP_CARDS and tickMsFor come from the engine, so the ramp has one source
 // of truth: the speed record ignores the warm-up, and the drain tightens with
 // every card cleared.
@@ -408,6 +410,23 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
         }
     };
 
+    // A right word enters itself: nothing to press, for a player who does not think of Return. Only a
+    // word that is right as it stands (exact): a near miss still has to be sent, by Return or the arrow.
+    // A word can be right before the player has finished it (pea, on the way to peach; carrot, on the
+    // way to carrots). It is taken where it stands, and for a beat after that the line is deaf: the rest
+    // of the word is still coming off the player's fingers, and it is not the start of the next answer.
+    const deafUntil = useRef(0);
+    useEffect(() => {
+        if (phase !== 'playing' || paused || !card || !entry.trim()) return;
+        const verdict = fools ? checkRhyme(card, entry) : checkWord(card, entry, { exact: true });
+        if (verdict?.ok) { deafUntil.current = performance.now() + DEAF_MS; submit(); }
+    }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
+    const type = (text) => {
+        if (text.length > entry.length && performance.now() < deafUntil.current) return;
+        setEntry(text);
+        if (text.length > entry.length) play('key');
+    };
+
     // "I don't care, I'm right" - the book is thin, not the player wrong. Half
     // the card's value, up to STANDS_PER_RUN times a run, and S.A.G.E. keeps the
     // word: for this device from now on, and as one voice in the cloud.
@@ -648,18 +667,22 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
             </div>
 
                 <div className={`${tight ? 'mt-1' : fools && !card.constraints.length ? 'mt-3' : 'mt-6'} ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                    <input
-                        ref={inputRef}
-                        value={entry}
-                        onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
-                        onKeyDown={(e) => e.key === 'Enter' && submit()}
-                        placeholder={fools ? 'Type a rhyme' : 'Type a word'}
-                        autoComplete="off"
-                        autoCorrect="off"
-                        spellCheck="false"
-                        aria-label="Your answer"
-                        className={`w-full bg-transparent text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 ${tight ? 'py-1.5' : 'py-3'}`}
-                    />
+                    <div className="relative">
+                        <input
+                            ref={inputRef}
+                            value={entry}
+                            onChange={(e) => type(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && submit()}
+                            placeholder={fools ? 'Type a rhyme' : 'Type a word'}
+                            autoComplete="off"
+                            autoCorrect="off"
+                            spellCheck="false"
+                            enterKeyHint="go"
+                            aria-label="Your answer"
+                            className={`w-full bg-transparent px-11 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40 ${tight ? 'py-1.5' : 'py-3'}`}
+                        />
+                        <SubmitArrow show={!!entry.trim()} onSubmit={submit} />
+                    </div>
                     {line}
                 </div>
 
@@ -774,18 +797,22 @@ export default function WordsEdge({ onExit = null, autoFocus = true, seed = null
 
             {/* Entry: the line you write on is the clock - the card's value, red, draining to grey */}
             <div className={`mt-6 ${shake ? 'animate-[shake_0.4s_ease]' : ''}`}>
-                <input
-                    ref={inputRef}
-                    value={entry}
-                    onChange={(e) => { setEntry(e.target.value); if (e.target.value.length > entry.length) play('key'); }}
-                    onKeyDown={(e) => e.key === 'Enter' && submit()}
-                    placeholder={fools ? 'Type a rhyme' : 'Type a word'}
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck="false"
-                    aria-label="Your answer"
-                    className="w-full bg-transparent py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40"
-                />
+                <div className="relative">
+                    <input
+                        ref={inputRef}
+                        value={entry}
+                        onChange={(e) => type(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && submit()}
+                        placeholder={fools ? 'Type a rhyme' : 'Type a word'}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        spellCheck="false"
+                        enterKeyHint="go"
+                        aria-label="Your answer"
+                        className="w-full bg-transparent px-11 py-3 text-center font-heading text-2xl outline-none placeholder:text-textSecondary/40"
+                    />
+                    <SubmitArrow show={!!entry.trim()} onSubmit={submit} />
+                </div>
                 <Underline fraction={value / (START_SCORE * card.multiplier)} ms={tickMsFor(card.multiplier, cleared)} alarm={!!message && !overridable} />
             </div>
 

@@ -688,10 +688,11 @@ function within(a, b, budget) {
 // word it is a misspelling OF passes them. Without it, "tomatoe" on a vegetables card that wants an
 // E at the end sailed through - the E satisfied the rule, and the typo tolerance read the rest as
 // tomato. The typed word must still pass the rules itself (checkWord sees to that first).
-function inDictionary(prompt, input, fits = null) {
+// `exact` leaves the typo allowance out: the word as typed, or nothing.
+function inDictionary(prompt, input, fits = null, exact = false) {
     const { megaDB, Encyclopedia } = buildIndex();
     const needle = clean(input.toLowerCase());
-    const budget = typoBudget(needle.length);
+    const budget = exact ? 0 : typoBudget(needle.length);
     // the word and its other spellings (colour / color, doughnut / donut, aubergine / eggplant)
     const needles = [needle, ...variants(input).map((v) => clean(v))];
 
@@ -742,7 +743,10 @@ function inDictionary(prompt, input, fits = null) {
 //              the player may legitimately override when our dictionary is thin.
 //   `breaks` — does it violate a letter or constraint rule? Objective, checked
 //              against the typed word, and never overridable.
-export function checkWord(card, raw) {
+// `exact` is for a word still being typed (a right word enters itself): right as it stands, letter for
+// letter, or not yet. The typo allowance is for a word the player has sent - with it, "banan" would be
+// taken before the last a. An exact miss says only that: no message worked out, no suggestion.
+export function checkWord(card, raw, { exact = false } = {}) {
     const word = raw.trim().toLowerCase();
     if (!word) return null;
 
@@ -756,9 +760,10 @@ export function checkWord(card, raw) {
         }
     }
     const fits = (w) => card.rule.check(w, letter) && card.constraints.every((c) => c.check(w));
-    if (!inDictionary(card.prompt, word, fits)) {
+    if (!inDictionary(card.prompt, word, fits, exact)) {
         // the learning dictionary: a word this device stood by, or one enough players have
         if (learned(card.prompt.val, word)) return { ok: true, overridable: false, message: '', learned: true };
+        if (exact) return { ok: false, overridable: false, message: '' };
         // Three tiers. A real word the book lacks for this card: the book admits
         // the gap and the player may stand by it. Not a word we know at all: a
         // typo or nothing, and no standing by it - but if it is one slip away
@@ -793,6 +798,16 @@ function knownAnywhere(word) {
 // "Did you mean ...?": the nearest accepted answer for this card, one slip
 // further than the silent typo tolerance allows, that also passes the card's
 // letter rule and constraints. Curated common answers first, then the pool.
+/* A card that has been through JSON has lost its checks (a duel's joiner gets its cards from the host).
+   Put them back, from the rule's id and each constraint's header and value; null if one is not ours. */
+export function reviveCard(card) {
+    if (!card || typeof card.rule?.check === 'function') return card;
+    const rule = LETTER_RULES.find((r) => r.id === card.rule?.id);
+    const constraints = (card.constraints || []).map((c) => EXTRA_CONSTRAINTS.find((x) => x.header === c.header && x.val === c.val));
+    if (!rule || constraints.some((c) => !c)) return null;
+    return { ...card, rule, constraints };
+}
+
 export function suggestFor(card, word) {
     const needle = clean(word.toLowerCase());
     if (needle.length < 4) return null;
